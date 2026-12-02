@@ -1,0 +1,12 @@
+[package]
+name = "bead-wasm"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+bead-core = { path = "../bead-core" }
+wasm-bindgen = "0.2"

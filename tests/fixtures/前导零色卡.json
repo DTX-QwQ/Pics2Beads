@@ -1,0 +1,10 @@
+{
+  "id": "numbered-test",
+  "name": "前导零色卡",
+  "version": "1",
+  "colors": [
+    { "code": "001", "hex": "#F1EDE7" },
+    { "code": "aB", "hex": "#dEd9D2" },
+    { "code": "Ab", "hex": "#7F898F" }
+  ]
+}

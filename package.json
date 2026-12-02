@@ -1,0 +1,25 @@
+{
+  "name": "pics2-beads",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.25.1",
+  "scripts": {
+    "wasm:build": "wasm-pack build crates/bead-wasm --target web --out-dir ../../public/wasm --no-pack --no-gitignore --no-opt",
+    "dev": "pnpm run wasm:build && vite",
+    "build": "pnpm run wasm:build && pnpm run typecheck && vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "test:model": "node --test tests/pattern.test.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "pinia": "^3.0.0",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^8.0.0",
+    "vue-tsc": "^3.0.0"
+  }
+}

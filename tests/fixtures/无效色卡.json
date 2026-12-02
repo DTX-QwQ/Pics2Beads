@@ -1,0 +1,9 @@
+{
+  "id": "invalid-test",
+  "name": "无效色卡",
+  "version": "1",
+  "colors": [
+    { "code": "001", "hex": "#FF0000" },
+    { "code": "002", "hex": "#GG0000" }
+  ]
+}

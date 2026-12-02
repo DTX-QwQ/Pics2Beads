@@ -1,0 +1,9 @@
+{
+  "id": "red-blue-test",
+  "name": "红蓝测试色卡",
+  "version": "1",
+  "colors": [
+    { "code": "R", "name": "红", "hex": "#FF0000" },
+    { "code": "B", "name": "蓝", "hex": "#0000FF" }
+  ]
+}
