@@ -3,3 +3,6 @@
 /target/
 /public/wasm/
 *.tsbuildinfo
+
+/AGENTS.md
+/CODEX_PHASE_PROMPTS.md
