@@ -1,0 +1,16 @@
+/* Noto Sans SC variable font, SIL OFL 1.1. The local subset covers workbench
+   copy, the built-in palette, ASCII and plotting symbols. Custom text falls
+   back to the user's fonts when the subset has no matching glyph.
+   Source: https://github.com/google/fonts/tree/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc
+   Upstream license: public/fonts/OFL.txt */
+@font-face {
+  font-family: 'Bead Chart Sans';
+  src: url('/fonts/workbench-sc.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --workbench-font: 'Bead Chart Sans', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+}

@@ -2,18 +2,34 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import BeadCamera from './components/BeadCamera.vue'
+import ConversionPanel from './components/ConversionPanel.vue'
+import MaterialList from './components/MaterialList.vue'
 import PalettePanel from './components/PalettePanel.vue'
+import PatternCanvas from './components/PatternCanvas.vue'
 import WorkbenchIcon from './components/WorkbenchIcon.vue'
 import { pickImage } from './platform/browser'
+import { defaultPitchMm, fullSizeCm } from './render/patternCanvas'
+import { exportPatternPng } from './render/patternPng'
 import { useWorkspaceStore } from './stores/workspace'
 
 const workspace = useWorkspaceStore()
-const { source, busy, error } = storeToRefs(workspace)
+const { source, busy, error, pattern, gridSize, materials, converting, convertError, maxColors } = storeToRefs(workspace)
 const dragDepth = ref(0)
 const actualSize = ref(false)
+const viewOriginal = ref(false)
 const pickerError = ref('')
+const exportError = ref('')
+const exporting = ref(false)
 const replaceButton = ref<HTMLButtonElement>()
-const notice = computed(() => pickerError.value || error.value)
+const notice = computed(() => pickerError.value || error.value || convertError.value || exportError.value)
+const viewingGrid = computed(() => !!pattern.value && !viewOriginal.value)
+const numbers = new Intl.NumberFormat('zh-CN')
+const canvasStatus = computed(() => {
+  if (busy.value) return '正在读取图片…'
+  if (converting.value) return '正在生成图纸…'
+  if (viewingGrid.value && pattern.value) return `${pattern.value.width} × ${pattern.value.height} 格`
+  return source.value ? `${source.value.width} × ${source.value.height} px` : '等待导入'
+})
 const fileFormat = computed(() => {
   const file = source.value?.file
   if (!file) return '—'
@@ -28,7 +44,29 @@ const fileSize = computed(() => {
   return Number((bytes / 1024 ** 2).toFixed(2)) + ' MB'
 })
 
-watch(source, () => { actualSize.value = false })
+watch(source, () => {
+  actualSize.value = false
+  viewOriginal.value = false
+})
+watch(pattern, () => { exportError.value = '' })
+
+async function exportSheet() {
+  if (!pattern.value || !source.value || exporting.value) return
+  exportError.value = ''
+  exporting.value = true
+  try {
+    await exportPatternPng(pattern.value, source.value.file.name)
+  } catch (cause) {
+    exportError.value = cause instanceof Error ? cause.message : '图纸导出失败，请重试。'
+  } finally {
+    exporting.value = false
+  }
+}
+
+function togglePreview() {
+  viewOriginal.value = !viewOriginal.value
+  actualSize.value = false
+}
 
 async function chooseFile() {
   try {
@@ -86,52 +124,82 @@ onUnmounted(() => {
   </header>
 
   <main>
-    <div class="page-heading">
-      <h1>原图工作台</h1>
-      <p>导入本机图片，选择手头的拼豆色卡。</p>
-    </div>
+    <header class="page-heading workspace-heading">
+      <div>
+        <h1>拼豆制图工作台</h1>
+        <p v-if="source && gridSize">{{ gridSize.width }} × {{ gridSize.height }} 格 · 满幅约 {{ fullSizeCm(gridSize.width, gridSize.height) }}<span class="pitch-label">（{{ defaultPitchMm }} mm/格）</span></p>
+        <p v-else>导入本机图片，选择手头的色卡，制作拼豆图纸。</p>
+      </div>
+      <button v-if="pattern" type="button" class="primary-button action-button" :disabled="busy || exporting" @click="exportSheet">
+        <WorkbenchIcon name="export" :size="17" />{{ exporting ? '正在导出…' : '导出图纸' }}
+      </button>
+      <button v-else-if="source" type="button" class="primary-button action-button"
+        :disabled="busy || converting || maxColors === null" @click="workspace.generate">
+        <WorkbenchIcon name="grid" :size="17" />{{ converting ? '正在生成…' : '生成图纸' }}
+      </button>
+    </header>
 
     <div class="desk">
-      <section class="preview-panel" aria-labelledby="preview-title">
-        <header class="panel-bar">
-          <h2 id="preview-title"><WorkbenchIcon name="image" />原图预览</h2>
-          <button v-if="source" ref="replaceButton" type="button" class="replace-button" @click="chooseFile">
-            <WorkbenchIcon name="replace" :size="16" />更换图片
-          </button>
-        </header>
-        <div class="mat" :class="{ dragging: dragDepth > 0 }" @dragenter.prevent="enter"
-          @dragover.prevent @dragleave.prevent="dragDepth = Math.max(0, dragDepth - 1)" @drop.prevent="drop">
-          <div class="ruler-origin" aria-hidden="true"><i></i></div>
-          <div class="ruler ruler-top" aria-hidden="true"></div>
-          <div class="ruler ruler-left" aria-hidden="true"></div>
-          <div v-if="!source" class="empty-state">
-            <BeadCamera />
-            <h3><span class="pointer-copy">拖放图片到这里</span><span class="touch-copy">选择一张原图</span></h3>
-            <p><span class="pointer-copy">或从设备中选择一张图片</span><span class="touch-copy">可从相册或本机文件中导入</span></p>
-            <button type="button" class="primary-button" @click="chooseFile">
-              <WorkbenchIcon name="import" :size="18" />导入图片
+      <div class="canvas-column">
+        <section class="preview-panel" aria-labelledby="preview-title">
+          <header class="panel-bar preview-bar" :class="{ 'with-totals': materials }">
+            <h2 id="preview-title"><WorkbenchIcon :name="viewingGrid ? 'grid' : 'image'" />{{ viewingGrid ? '图纸预览' : '原图预览' }}</h2>
+            <dl v-if="materials && maxColors !== null" class="material-totals" aria-label="图纸用量">
+              <div><dt>最多用色</dt><dd>{{ maxColors === 'all' ? '全色' : numbers.format(maxColors) }}<small v-if="maxColors !== 'all'"> 色</small></dd></div>
+              <div><dt>实际用色</dt><dd>{{ numbers.format(materials.actualColors) }}<small> 色</small></dd></div>
+              <div><dt>总颗数</dt><dd>{{ numbers.format(materials.totalBeads) }}<small> 颗</small></dd></div>
+            </dl>
+            <button v-if="source" ref="replaceButton" type="button" class="replace-button" @click="chooseFile">
+              <WorkbenchIcon name="replace" :size="16" />更换图片
             </button>
+          </header>
+          <div class="mat" :class="{ dragging: dragDepth > 0 }" @dragenter.prevent="enter"
+            @dragover.prevent @dragleave.prevent="dragDepth = Math.max(0, dragDepth - 1)" @drop.prevent="drop">
+            <div class="ruler-origin" aria-hidden="true"><i></i></div>
+            <div class="ruler ruler-top" aria-hidden="true"></div>
+            <div class="ruler ruler-left" aria-hidden="true"></div>
+            <div v-if="!source" class="empty-state">
+              <BeadCamera />
+              <h3><span class="pointer-copy">拖放图片到这里</span><span class="touch-copy">选择一张原图</span></h3>
+              <p><span class="pointer-copy">或从设备中选择一张图片</span><span class="touch-copy">可从相册或本机文件中导入</span></p>
+              <button type="button" class="primary-button" @click="chooseFile">
+                <WorkbenchIcon name="import" :size="18" />导入图片
+              </button>
+            </div>
+            <div v-else-if="viewingGrid && pattern" class="image-viewport grid-viewport" :class="{ native: actualSize }">
+              <PatternCanvas :pattern="pattern" :show-codes="actualSize" />
+            </div>
+            <div v-else class="image-viewport" :class="{ native: actualSize }">
+              <img class="original" :src="source.previewUrl" :alt="source.file.name + ' 的原图预览'" />
+            </div>
+            <div v-if="dragDepth > 0" class="drop-overlay">
+              <span><WorkbenchIcon name="drop" />松开以导入图片</span>
+            </div>
           </div>
-          <div v-else class="image-viewport" :class="{ native: actualSize }">
-            <img class="original" :src="source.previewUrl" :alt="source.file.name + ' 的原图预览'" />
-          </div>
-          <div v-if="dragDepth > 0" class="drop-overlay">
-            <span><WorkbenchIcon name="drop" />松开以导入图片</span>
-          </div>
-        </div>
-        <footer class="canvas-footer">
-          <span class="canvas-status" role="status"><i :class="{ loaded: source }" aria-hidden="true"></i>{{ busy ? '正在读取图片…' : source ? source.width + ' × ' + source.height + ' px' : '等待导入' }}</span>
-          <button v-if="source" class="view-button" type="button" :aria-pressed="actualSize" @click="actualSize = !actualSize"
-            :title="actualSize ? '切换为适应画布' : '切换为原始尺寸'">
-            <WorkbenchIcon name="frame" :size="14" />{{ actualSize ? '原始尺寸' : '适应画布' }}
-          </button>
-          <span v-else class="canvas-mode"><WorkbenchIcon name="frame" :size="14" />适应画布</span>
-        </footer>
-        <p v-if="notice" class="error-note" role="alert"><WorkbenchIcon name="warning" :size="17" />{{ notice }}</p>
-      </section>
+          <footer class="canvas-footer">
+            <span class="canvas-status" role="status"><i :class="{ loaded: source }" aria-hidden="true"></i>{{ canvasStatus }}</span>
+            <div v-if="source" class="view-controls">
+              <button v-if="pattern" type="button" class="view-button" @click="togglePreview">
+                <WorkbenchIcon :name="viewingGrid ? 'image' : 'grid'" :size="14" />{{ viewingGrid ? '查看原图' : '查看图纸' }}
+              </button>
+              <button v-if="viewingGrid" type="button" class="view-button" :aria-pressed="actualSize" @click="actualSize = !actualSize">
+                <WorkbenchIcon name="frame" :size="14" />{{ actualSize ? '适应画布' : '查看色号' }}
+              </button>
+              <button v-else class="view-button" type="button" :aria-pressed="actualSize" @click="actualSize = !actualSize"
+                :title="actualSize ? '切换为适应画布' : '切换为原始尺寸'">
+                <WorkbenchIcon name="frame" :size="14" />{{ actualSize ? '原始尺寸' : '适应画布' }}
+              </button>
+            </div>
+            <span v-else class="canvas-mode"><WorkbenchIcon name="frame" :size="14" />适应画布</span>
+          </footer>
+          <p v-if="notice" class="error-note" role="alert"><WorkbenchIcon name="warning" :size="17" />{{ notice }}</p>
+        </section>
+        <MaterialList v-if="materials" :usage="materials" />
+      </div>
 
       <aside class="inspector">
         <PalettePanel />
+        <ConversionPanel v-if="source" />
         <section class="info-panel" aria-labelledby="info-title">
           <header class="panel-bar"><h2 id="info-title"><WorkbenchIcon name="info" />图片信息</h2></header>
           <div class="file-identity">
@@ -145,7 +213,7 @@ onUnmounted(() => {
           </dl>
         </section>
 
-        <section class="guide-panel" aria-labelledby="guide-title">
+        <section v-if="!source" class="guide-panel" aria-labelledby="guide-title">
           <h2 id="guide-title"><WorkbenchIcon name="import" :size="17" />导入提示</h2>
           <div class="format-list" aria-label="常用图片格式"><span>PNG</span><span>JPEG</span><span>WebP</span></div>
           <p>透明背景将以棋盘格显示。</p>

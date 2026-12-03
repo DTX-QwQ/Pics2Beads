@@ -39,6 +39,22 @@ export function pickPaletteFile(): Promise<File | null> {
   return pickFile('.json,application/json')
 }
 
+export function saveFile(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  link.hidden = true
+  document.body.append(link)
+  try {
+    link.click()
+  } finally {
+    link.remove()
+    // Some browsers read the blob after the click handler returns.
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  }
+}
+
 export async function decodeImage(file: File): Promise<SourceImage> {
   const previewUrl = URL.createObjectURL(file)
   const image = new Image()

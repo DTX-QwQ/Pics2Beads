@@ -1,5 +1,5 @@
 <script setup lang="ts">
-type Icon = 'image' | 'import' | 'replace' | 'file' | 'info' | 'shield' | 'frame' | 'warning' | 'drop' | 'palette'
+type Icon = 'image' | 'import' | 'replace' | 'file' | 'info' | 'shield' | 'frame' | 'warning' | 'drop' | 'palette' | 'grid' | 'export' | 'settings' | 'list'
 defineProps<{ name: Icon; size?: number }>()
 </script>
 
@@ -11,6 +11,10 @@ defineProps<{ name: Icon; size?: number }>()
       <circle cx="8.3" cy="9" r="1.3" /><path d="m4 16 4.5-4 3.2 2.7 3.8-4.3L21 16" />
     </g>
     <g v-else-if="name === 'import'"><path d="M12 15V3.5m-4 4 4-4 4 4M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></g>
+    <g v-else-if="name === 'export'"><path d="M12 3.5v12m-4-4 4 4 4-4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></g>
+    <g v-else-if="name === 'grid'"><rect x="3.5" y="3.5" width="17" height="17" rx="2" /><path d="M9 4v16m6-16v16M4 9h16M4 15h16" /></g>
+    <g v-else-if="name === 'settings'"><path d="M4 7h5m5 0h6M4 17h9m5 0h2" /><circle cx="11.5" cy="7" r="2.5" /><circle cx="15.5" cy="17" r="2.5" /></g>
+    <g v-else-if="name === 'list'"><rect x="3.5" y="4" width="5" height="5" rx="1" /><rect x="3.5" y="15" width="5" height="5" rx="1" /><path d="M12 6.5h8M12 17.5h8" /></g>
     <g v-else-if="name === 'replace'"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" /></g>
     <g v-else-if="name === 'file'"><path d="M7 3.5h7l4.5 4.7V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z" /><path d="M13.5 4v5H18M9 13h6m-6 3h4" /></g>
     <g v-else-if="name === 'palette'"><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" /></g>
