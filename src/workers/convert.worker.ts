@@ -1,13 +1,17 @@
 /// <reference lib="webworker" />
 import type { ConversionMessage, ConversionReply } from './messages'
+import type { ConversionSettings } from '../models/pattern'
 
 declare const self: DedicatedWorkerGlobalScope
 
 // The bindings live in public/wasm for both dev and preview. Loading them at
 // runtime also lets a fresh checkout typecheck before running wasm-pack.
 interface BeadImage {
-  convert(width: number, height: number, rgb: Uint8Array, dither: boolean, cleanup: boolean,
-    maxColors?: number): Uint32Array<ArrayBuffer>
+  convertPattern(width: number, height: number, rgb: Uint8Array, settings: ConversionSettings, crop: Float64Array): {
+    sourceClusterCount?: number
+    takeMatrix(): Uint32Array<ArrayBuffer>
+    free(): void
+  }
   free(): void
 }
 interface Bindings {
@@ -42,9 +46,16 @@ self.onmessage = async ({ data }: MessageEvent<ConversionMessage>) => {
     }
     if (!cached || cached.id !== data.imageId) throw new Error('原图像素未就绪，请重新生成图纸。')
 
-    const limit = data.maxColors === 'all' ? undefined : data.maxColors
-    const matrix = cached.image.convert(data.width, data.height, data.rgb, data.dither, data.cleanup, limit)
-    self.postMessage({ ...identity, matrix } satisfies ConversionReply, [matrix.buffer])
+    const { x, y, width, height } = data.crop
+    const result = cached.image.convertPattern(data.width, data.height, data.rgb, data,
+      Float64Array.of(x, y, width, height))
+    try {
+      const matrix = result.takeMatrix()
+      self.postMessage({ ...identity, matrix, sourceClusterCount: result.sourceClusterCount } satisfies ConversionReply,
+        [matrix.buffer])
+    } finally {
+      result.free()
+    }
   } catch (cause) {
     const error = cause instanceof WebAssembly.RuntimeError
       ? '本地转换模块运行中断。请重试，或缩小原图后再导入。'

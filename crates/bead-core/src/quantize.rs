@@ -1,8 +1,8 @@
-use super::ConvertError;
+use super::{classic_edges::ClassicEdges, cleanup, ConvertError, ConvertOptions};
 
-type Lab = [f64; 3];
+pub(super) type Lab = [f64; 3];
 
-fn to_oklab(srgb: [f64; 3]) -> Lab {
+pub(super) fn to_oklab(srgb: [f64; 3]) -> Lab {
     let [r, g, b] = srgb.map(|byte| {
         let v = byte / 255.0;
         if v <= 0.04045 {
@@ -23,24 +23,59 @@ fn to_oklab(srgb: [f64; 3]) -> Lab {
     ]
 }
 
-fn distance_squared(a: Lab, b: Lab) -> f64 {
+pub(super) fn distance_squared(a: Lab, b: Lab) -> f64 {
     let dl = a[0] - b[0];
     let da = a[1] - b[1];
     let db = a[2] - b[2];
     dl * dl + da * da + db * db
 }
 
+// Expand the a/b plane near gray, where two swatches of similar lightness
+// can have visibly different tints. The radial shift is bounded by 0.06 and
+// vanishes at neutral, where a hue angle would be undefined.
+fn tint_coordinates([l, a, b]: Lab) -> Lab {
+    let scale = 1.0 + 0.06 / (0.022 + (a * a + b * b).sqrt());
+    [l, a * scale, b * scale]
+}
+
 /// Candidates are nonempty and always visited in snapshot order.
-fn nearest(sample: Lab, colors: &[Lab], candidates: impl Iterator<Item = usize>) -> usize {
+pub(super) fn nearest(
+    sample: Lab,
+    colors: &[Lab],
+    candidates: impl Iterator<Item = usize> + Clone,
+) -> usize {
     let mut best = 0;
     let mut smallest = f64::INFINITY;
-    for index in candidates {
+    let mut runner_up = f64::INFINITY;
+    for index in candidates.clone() {
         let distance = distance_squared(sample, colors[index]);
         if distance < smallest {
-            best = index;
-            smallest = distance;
             if distance == 0.0 {
-                break;
+                return index;
+            }
+            best = index;
+            runner_up = smallest;
+            smallest = distance;
+        } else {
+            runner_up = runner_up.min(distance);
+        }
+    }
+
+    // Resolve close physical swatches only. A clearly closer OKLab match
+    // wins outright, including when remapping to a restricted palette.
+    let distance = smallest.sqrt();
+    let cutoff = (distance + distance.min(0.015)).powi(2);
+    if runner_up > cutoff {
+        return best;
+    }
+    let tint = tint_coordinates(sample);
+    let mut best_tint = f64::INFINITY;
+    for index in candidates {
+        if distance_squared(sample, colors[index]) <= cutoff {
+            let score = distance_squared(tint, tint_coordinates(colors[index]));
+            if score < best_tint {
+                best = index;
+                best_tint = score;
             }
         }
     }
@@ -48,6 +83,16 @@ fn nearest(sample: Lab, colors: &[Lab], candidates: impl Iterator<Item = usize>)
 }
 
 fn select_colors(colors: &[Lab], hits: &[usize], limit: usize) -> Vec<usize> {
+    select_weighted(colors, hits, limit, |i| hits[i] as f64)
+}
+
+/// 第一色始终按实际格数，后续颜色的权重可额外计入细线提升格。
+pub(super) fn select_weighted(
+    colors: &[Lab],
+    hits: &[usize],
+    limit: usize,
+    weight: impl Fn(usize) -> f64,
+) -> Vec<usize> {
     let mut remaining: Vec<_> = (0..colors.len())
         .filter(|&i| hits[i] != 0)
         .map(|i| (i, f64::INFINITY))
@@ -74,7 +119,7 @@ fn select_colors(colors: &[Lab], hits: &[usize], limit: usize) -> Vec<usize> {
         for (position, (index, nearest_squared)) in remaining.iter_mut().enumerate() {
             *nearest_squared =
                 nearest_squared.min(distance_squared(colors[*index], colors[chosen]));
-            let score = hits[*index] as f64 * *nearest_squared;
+            let score = weight(*index) * *nearest_squared;
             if score > best_score {
                 next = position;
                 best_score = score;
@@ -93,44 +138,63 @@ fn add_error(cell: &mut Option<Lab>, error: Lab, weight: f64) {
     }
 }
 
-fn diffuse(samples: &mut [Option<Lab>], i: usize, width: usize, error: Lab) {
+pub(super) fn diffusion_neighbors(
+    i: usize,
+    width: usize,
+    len: usize,
+    mut pass: impl FnMut(usize, f64),
+) {
     let x = i % width;
     if x + 1 < width {
-        add_error(&mut samples[i + 1], error, 7.0 / 16.0);
+        pass(i + 1, 7.0 / 16.0);
     }
     let below = i + width;
-    if below < samples.len() {
+    if below < len {
         if x > 0 {
-            add_error(&mut samples[below - 1], error, 3.0 / 16.0);
+            pass(below - 1, 3.0 / 16.0);
         }
-        add_error(&mut samples[below], error, 5.0 / 16.0);
+        pass(below, 5.0 / 16.0);
         if x + 1 < width {
-            add_error(&mut samples[below + 1], error, 1.0 / 16.0);
+            pass(below + 1, 1.0 / 16.0);
         }
     }
 }
 
+fn diffuse(samples: &mut [Option<Lab>], i: usize, width: usize, error: Lab) {
+    diffusion_neighbors(i, width, samples.len(), |neighbor, weight| {
+        add_error(&mut samples[neighbor], error, weight)
+    });
+}
+
 pub(super) fn map_colors(
-    samples: &mut [Option<[f64; 3]>],
+    mut samples: Vec<Option<[f64; 3]>>,
     palette: &[[u8; 3]],
     grid_width: usize,
     max_colors: usize,
-    dither: bool,
+    options: ConvertOptions,
+    edges: Option<ClassicEdges<'_>>,
 ) -> Result<Vec<u32>, ConvertError> {
     let colors: Vec<_> = palette
         .iter()
         .map(|rgb| to_oklab(rgb.map(f64::from)))
         .collect();
+    let mut edge_colors = match &edges {
+        Some(source) => source.vote(&colors, 0..colors.len())?,
+        None => Vec::new(),
+    };
     let mut hits = vec![0; colors.len()];
     let mut used = 0;
     let mut matrix = Vec::new();
     matrix
         .try_reserve_exact(samples.len())
         .map_err(|_| ConvertError::GridTooLarge)?;
-    for cell in samples.iter_mut() {
+    for (i, cell) in samples.iter_mut().enumerate() {
         if let Some(rgb) = cell {
             *rgb = to_oklab(*rgb);
-            let index = nearest(*rgb, &colors, 0..colors.len());
+            let index = match edge_colors.get(i).copied().unwrap_or(0) {
+                0 => nearest(*rgb, &colors, 0..colors.len()),
+                color => color as usize - 1,
+            };
             if hits[index] == 0 {
                 used += 1;
             }
@@ -140,22 +204,40 @@ pub(super) fn map_colors(
             matrix.push(0);
         }
     }
-    if used <= 1 || (!dither && used <= max_colors) {
-        return Ok(matrix);
-    }
-
-    let selected = select_colors(&colors, &hits, max_colors);
-    for (i, output) in matrix.iter_mut().enumerate() {
-        if let Some(sample) = samples[i] {
+    let restricted_edges = edges.filter(|_| used > max_colors);
+    if used > 1 && (options.dither || used > max_colors) {
+        let selected = select_colors(&colors, &hits, max_colors);
+        if let Some(source) = restricted_edges {
+            // Re-evaluate the original evidence after narrowing the palette.
+            drop(edge_colors);
+            edge_colors = if selected.len() == 1 {
+                Vec::new()
+            } else {
+                source.vote(&colors, selected.iter().copied())?
+            };
+        }
+        for (i, output) in matrix.iter_mut().enumerate() {
+            let Some(sample) = samples[i] else { continue };
+            if let Some(&edge) = edge_colors.get(i).filter(|&&code| code != 0) {
+                *output = edge;
+                continue;
+            }
             let index = nearest(sample, &colors, selected.iter().copied());
             *output = index as u32 + 1;
-            if dither && selected.len() > 1 {
+            if options.dither && selected.len() > 1 {
                 let error = std::array::from_fn(|c| sample[c] - colors[index][c]);
-                diffuse(samples, i, grid_width, error);
+                diffuse(&mut samples, i, grid_width, error);
             }
         }
     }
-    Ok(matrix)
+    drop(samples);
+    if options.cleanup {
+        cleanup::clean_isolated(&matrix, grid_width, |i| {
+            edge_colors.get(i).is_some_and(|&c| c != 0)
+        })
+    } else {
+        Ok(matrix)
+    }
 }
 
 #[cfg(test)]
@@ -167,6 +249,17 @@ mod tests {
         let red = to_oklab([255.0, 0.0, 0.0]);
         for (actual, expected) in red.into_iter().zip([0.627955, 0.224863, 0.125846]) {
             assert!((actual - expected).abs() < 0.000001);
+        }
+    }
+
+    #[test]
+    fn pastel_ties_keep_a_cool_tint_within_a_bounded_lightness_change() {
+        // H17, D16 and C13, the near-white and blue MARD swatches on the
+        // pastel glasses fixture. Exact matches always retain their index.
+        let colors = [[240., 238., 239.], [226., 228., 240.], [205., 231., 254.]].map(to_oklab);
+        assert_eq!(nearest(to_oklab([226., 242., 255.]), &colors, 0..3), 1);
+        for (index, &color) in colors.iter().enumerate() {
+            assert_eq!(nearest(color, &colors, 0..3), index);
         }
     }
 
@@ -187,9 +280,17 @@ mod tests {
     #[test]
     fn remapping_uses_the_sample_instead_of_its_discarded_palette_match() {
         let gray = |v| Some([v; 3]);
-        let mut samples = [0.0, 0.0, 0.0, 255.0, 255.0, 255.0, 80.0, 130.0].map(gray);
+        let samples = [0.0, 0.0, 0.0, 255.0, 255.0, 255.0, 80.0, 130.0].map(gray);
         let palette = [[0; 3], [96; 3], [255; 3]];
-        let matrix = map_colors(&mut samples, &palette, 8, 2, false).unwrap();
+        let matrix = map_colors(
+            samples.to_vec(),
+            &palette,
+            8,
+            2,
+            ConvertOptions::classic(),
+            None,
+        )
+        .unwrap();
         // Both last samples first match 96; black and white win the selection.
         assert_eq!(matrix, [1, 1, 1, 3, 3, 3, 1, 3]);
     }

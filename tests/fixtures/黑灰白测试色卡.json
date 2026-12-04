@@ -1,0 +1,10 @@
+{
+  "id": "white-gray-black-test",
+  "name": "黑灰白测试色卡",
+  "version": "1",
+  "colors": [
+    { "code": "W", "name": "白", "hex": "#FFFFFF" },
+    { "code": "G", "name": "灰", "hex": "#808080" },
+    { "code": "K", "name": "黑", "hex": "#000000" }
+  ]
+}

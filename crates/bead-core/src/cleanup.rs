@@ -1,6 +1,10 @@
 use super::ConvertError;
 
-pub(super) fn clean_isolated(matrix: &[u32], width: usize) -> Result<Vec<u32>, ConvertError> {
+pub(super) fn clean_isolated(
+    matrix: &[u32],
+    width: usize,
+    protected: impl Fn(usize) -> bool,
+) -> Result<Vec<u32>, ConvertError> {
     let height = matrix.len() / width;
     let mut cleaned = Vec::new();
     cleaned
@@ -8,8 +12,8 @@ pub(super) fn clean_isolated(matrix: &[u32], width: usize) -> Result<Vec<u32>, C
         .map_err(|_| ConvertError::GridTooLarge)?;
     // 所有邻域只看输入矩阵，避免前面一格的替换影响后面一格。
     for (index, &color) in matrix.iter().enumerate() {
-        let replacement = if color == 0 {
-            0
+        let replacement = if color == 0 || protected(index) {
+            color
         } else {
             neighbor_majority(matrix, width, height, index, color)
         };

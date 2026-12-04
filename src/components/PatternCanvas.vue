@@ -3,13 +3,13 @@ import { onMounted, ref, watchPostEffect } from 'vue'
 import type { Pattern } from '../models/pattern'
 import { drawPatternPreview } from '../render/patternCanvas'
 
-const props = defineProps<{ pattern: Pattern; showCodes: boolean }>()
+const props = defineProps<{ pattern: Pattern; showCodes: boolean; majorGridLines?: boolean }>()
 const canvas = ref<HTMLCanvasElement>()
 const error = ref('')
 function draw() {
   if (!canvas.value) return
   try {
-    drawPatternPreview(canvas.value, props.pattern, props.showCodes)
+    drawPatternPreview(canvas.value, props.pattern, props.showCodes, props.majorGridLines)
     error.value = ''
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '图纸预览绘制失败。'

@@ -1,0 +1,22 @@
+{
+  "id": "blue-stroke-test",
+  "name": "近蓝细线色卡",
+  "version": "1",
+  "colors": [
+    {
+      "code": "L1",
+      "hex": "#D7E7F5",
+      "name": "浅雾蓝"
+    },
+    {
+      "code": "L2",
+      "hex": "#A0BDE0",
+      "name": "浅天蓝"
+    },
+    {
+      "code": "N",
+      "hex": "#143064",
+      "name": "深蓝"
+    }
+  ]
+}

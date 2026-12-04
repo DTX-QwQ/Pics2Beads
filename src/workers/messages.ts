@@ -1,9 +1,18 @@
-export interface ConversionOptions {
+import type { ConversionSettings } from '../models/pattern'
+
+export interface CropRegion {
+  x: number
+  y: number
   width: number
   height: number
-  maxColors: number | 'all'
-  dither: boolean
-  cleanup: boolean
+}
+
+export interface ConversionOptions extends ConversionSettings {
+  width: number
+  height: number
+  crop: CropRegion
+  /** Optional one-based indices into the complete palette snapshot. */
+  availableIndices?: Uint32Array
 }
 
 export interface TaskIdentity {
@@ -20,6 +29,7 @@ export interface ConversionMessage extends ConversionOptions, TaskIdentity {
 
 export interface ConversionResult extends TaskIdentity {
   matrix: Uint32Array<ArrayBuffer>
+  sourceClusterCount?: number
 }
 
 export type ConversionReply = ConversionResult | (TaskIdentity & { error: string })

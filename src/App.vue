@@ -3,12 +3,13 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import BeadCamera from './components/BeadCamera.vue'
 import ConversionPanel from './components/ConversionPanel.vue'
+import SizePanel from './components/SizePanel.vue'
 import MaterialList from './components/MaterialList.vue'
 import PalettePanel from './components/PalettePanel.vue'
 import PatternCanvas from './components/PatternCanvas.vue'
 import WorkbenchIcon from './components/WorkbenchIcon.vue'
 import { pickImage } from './platform/browser'
-import { defaultPitchMm, fullSizeCm } from './render/patternCanvas'
+import { fullSizeCm } from './render/patternCanvas'
 import { exportPatternPng } from './render/patternPng'
 import { useWorkspaceStore } from './stores/workspace'
 
@@ -16,13 +17,16 @@ const workspace = useWorkspaceStore()
 const { source, busy, error, pattern, gridSize, materials, converting, convertError, maxColors } = storeToRefs(workspace)
 const dragDepth = ref(0)
 const actualSize = ref(false)
+const majorGridLines = ref(false)
 const viewOriginal = ref(false)
 const pickerError = ref('')
 const exportError = ref('')
 const exporting = ref(false)
 const replaceButton = ref<HTMLButtonElement>()
-const notice = computed(() => pickerError.value || error.value || convertError.value || exportError.value)
+const notice = computed(() => pickerError.value || error.value || convertError.value || exportError.value || workspace.storageError)
 const viewingGrid = computed(() => !!pattern.value && !viewOriginal.value)
+const sheetSize = computed(() => pattern.value ?? gridSize.value)
+const sheetLimit = computed(() => pattern.value?.params.maxColors)
 const numbers = new Intl.NumberFormat('zh-CN')
 const canvasStatus = computed(() => {
   if (busy.value) return '正在读取图片…'
@@ -51,11 +55,11 @@ watch(source, () => {
 watch(pattern, () => { exportError.value = '' })
 
 async function exportSheet() {
-  if (!pattern.value || !source.value || exporting.value) return
+  if (!pattern.value || !workspace.sourceName || exporting.value) return
   exportError.value = ''
   exporting.value = true
   try {
-    await exportPatternPng(pattern.value, source.value.file.name)
+    await exportPatternPng(pattern.value, workspace.sourceName, workspace.pitchMm, majorGridLines.value)
   } catch (cause) {
     exportError.value = cause instanceof Error ? cause.message : '图纸导出失败，请重试。'
   } finally {
@@ -103,6 +107,7 @@ function preventFileNavigation(event: DragEvent) {
   if (isFileDrag(event)) event.preventDefault()
 }
 onMounted(() => {
+  void workspace.restore()
   window.addEventListener('dragover', preventFileNavigation)
   window.addEventListener('drop', preventFileNavigation)
 })
@@ -127,7 +132,7 @@ onUnmounted(() => {
     <header class="page-heading workspace-heading">
       <div>
         <h1>拼豆制图工作台</h1>
-        <p v-if="source && gridSize">{{ gridSize.width }} × {{ gridSize.height }} 格 · 满幅约 {{ fullSizeCm(gridSize.width, gridSize.height) }}<span class="pitch-label">（{{ defaultPitchMm }} mm/格）</span></p>
+        <p v-if="source && sheetSize">{{ sheetSize.width }} × {{ sheetSize.height }} 格 · 满幅约 {{ fullSizeCm(sheetSize.width, sheetSize.height, workspace.pitchMm) }}<span class="pitch-label">（{{ workspace.pitchEstimated ? '暂按 ' : '' }}{{ workspace.pitchMm }} mm/格{{ workspace.pitchEstimated ? '估算' : '' }}）</span></p>
         <p v-else>导入本机图片，选择手头的色卡，制作拼豆图纸。</p>
       </div>
       <button v-if="pattern" type="button" class="primary-button action-button" :disabled="busy || exporting" @click="exportSheet">
@@ -144,8 +149,8 @@ onUnmounted(() => {
         <section class="preview-panel" aria-labelledby="preview-title">
           <header class="panel-bar preview-bar" :class="{ 'with-totals': materials }">
             <h2 id="preview-title"><WorkbenchIcon :name="viewingGrid ? 'grid' : 'image'" />{{ viewingGrid ? '图纸预览' : '原图预览' }}</h2>
-            <dl v-if="materials && maxColors !== null" class="material-totals" aria-label="图纸用量">
-              <div><dt>最多用色</dt><dd>{{ maxColors === 'all' ? '全色' : numbers.format(maxColors) }}<small v-if="maxColors !== 'all'"> 色</small></dd></div>
+            <dl v-if="materials && sheetLimit !== undefined" class="material-totals" aria-label="图纸用量">
+              <div><dt>最多用色</dt><dd>{{ sheetLimit === 'all' ? '全色' : numbers.format(sheetLimit) }}<small v-if="sheetLimit !== 'all'"> 色</small></dd></div>
               <div><dt>实际用色</dt><dd>{{ numbers.format(materials.actualColors) }}<small> 色</small></dd></div>
               <div><dt>总颗数</dt><dd>{{ numbers.format(materials.totalBeads) }}<small> 颗</small></dd></div>
             </dl>
@@ -167,7 +172,7 @@ onUnmounted(() => {
               </button>
             </div>
             <div v-else-if="viewingGrid && pattern" class="image-viewport grid-viewport" :class="{ native: actualSize }">
-              <PatternCanvas :pattern="pattern" :show-codes="actualSize" />
+              <PatternCanvas :pattern="pattern" :show-codes="actualSize" :major-grid-lines="majorGridLines" />
             </div>
             <div v-else class="image-viewport" :class="{ native: actualSize }">
               <img class="original" :src="source.previewUrl" :alt="source.file.name + ' 的原图预览'" />
@@ -179,6 +184,9 @@ onUnmounted(() => {
           <footer class="canvas-footer">
             <span class="canvas-status" role="status"><i :class="{ loaded: source }" aria-hidden="true"></i>{{ canvasStatus }}</span>
             <div v-if="source" class="view-controls">
+              <label v-if="viewingGrid" class="view-button grid-guide-switch" title="同时应用于预览和导出的 PNG 图纸">
+                <input v-model="majorGridLines" type="checkbox" />每 5 格加粗网格线
+              </label>
               <button v-if="pattern" type="button" class="view-button" @click="togglePreview">
                 <WorkbenchIcon :name="viewingGrid ? 'image' : 'grid'" :size="14" />{{ viewingGrid ? '查看原图' : '查看图纸' }}
               </button>
@@ -194,12 +202,26 @@ onUnmounted(() => {
           </footer>
           <p v-if="notice" class="error-note" role="alert"><WorkbenchIcon name="warning" :size="17" />{{ notice }}</p>
         </section>
+        <section v-if="workspace.reviewNeeded" class="info-panel candidate-panel" aria-label="确认重新转换">
+          <h2>保留手工修改</h2>
+          <p>画布、用量和导出沿用当前图纸。应用新图纸会替换手工修改。</p>
+          <details v-if="workspace.candidatePattern">
+            <summary>预览新图纸 · {{ workspace.candidatePattern.width }} × {{ workspace.candidatePattern.height }} 格</summary>
+            <PatternCanvas :pattern="workspace.candidatePattern" :show-codes="false" :major-grid-lines="majorGridLines" />
+          </details>
+          <div class="review-actions">
+            <button class="view-button" type="button" @click="workspace.keepCurrent">保留当前图纸</button>
+            <button class="replace-button" type="button" :disabled="!workspace.candidatePattern"
+              @click="workspace.acceptCandidate">应用新图纸</button>
+          </div>
+        </section>
         <MaterialList v-if="materials" :usage="materials" />
       </div>
 
       <aside class="inspector">
         <PalettePanel />
         <ConversionPanel v-if="source" />
+        <SizePanel v-if="source" />
         <section class="info-panel" aria-labelledby="info-title">
           <header class="panel-bar"><h2 id="info-title"><WorkbenchIcon name="info" />图片信息</h2></header>
           <div class="file-identity">
@@ -223,3 +245,8 @@ onUnmounted(() => {
     </div>
   </main>
 </template>
+
+<style scoped>
+.grid-guide-switch { cursor: pointer; }
+.grid-guide-switch input { margin: 0; width: 15px; height: 15px; accent-color: var(--accent); }
+</style>

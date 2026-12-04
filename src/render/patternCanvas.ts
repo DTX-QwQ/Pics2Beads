@@ -1,13 +1,8 @@
 import type { Pattern } from '../models/pattern'
 
-export const defaultPitchMm = 2.6
+export { defaultPitchMm, fullSizeCm } from '../models/dimensions'
 export const cellSize = 32
 export const canvasFont = '"Bead Chart Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
-
-export function fullSizeCm(width: number, height: number, pitchMm = defaultPitchMm): string {
-  const cm = (cells: number) => Number((cells * pitchMm / 10).toFixed(2))
-  return `${cm(width)} × ${cm(height)} cm`
-}
 
 function labelColor(hex: string): string {
   const [r, g, b] = [1, 3, 5].map(offset => {
@@ -18,7 +13,7 @@ function labelColor(hex: string): string {
 }
 
 /** The transform sets the grid origin. Matrix indices always refer to the pattern snapshot. */
-export function paintGrid(context: CanvasRenderingContext2D, pattern: Pattern, showCodes: boolean) {
+export function paintGrid(context: CanvasRenderingContext2D, pattern: Pattern, showCodes: boolean, majorGridLines = false) {
   const { width, height, matrix, palette } = pattern
   const w = width * cellSize
   const h = height * cellSize
@@ -55,16 +50,24 @@ export function paintGrid(context: CanvasRenderingContext2D, pattern: Pattern, s
     for (let x = 1; x < width; x++) context.fillRect(x * cellSize + offset, 0, 1, h)
     for (let y = 1; y < height; y++) context.fillRect(0, y * cellSize + offset, w, 1)
   }
+  if (majorGridLines) {
+    // A light casing around a dark core remains legible over both black and white beads.
+    for (const [thickness, ink] of [[4, '#ffffffcc'], [2, '#393b48']] as const) {
+      context.fillStyle = ink
+      for (let x = 5; x < width; x += 5) context.fillRect(x * cellSize - thickness / 2, 0, thickness, h)
+      for (let y = 5; y < height; y += 5) context.fillRect(0, y * cellSize - thickness / 2, w, thickness)
+    }
+  }
   context.strokeStyle = '#868491'
   context.lineWidth = 1
   context.strokeRect(0.5, 0.5, w - 1, h - 1)
   context.restore()
 }
 
-export function drawPatternPreview(canvas: HTMLCanvasElement, pattern: Pattern, showCodes = false): void {
+export function drawPatternPreview(canvas: HTMLCanvasElement, pattern: Pattern, showCodes = false, majorGridLines = false): void {
   canvas.width = pattern.width * cellSize
   canvas.height = pattern.height * cellSize
   const context = canvas.getContext('2d')
   if (!context) throw new Error('无法绘制图纸，请检查浏览器是否支持 Canvas。')
-  paintGrid(context, pattern, showCodes)
+  paintGrid(context, pattern, showCodes, majorGridLines)
 }

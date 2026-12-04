@@ -71,6 +71,41 @@ export interface Pattern {
   readonly palette: Palette
   /** Rows start at the top left. Zero is empty, positive indices are one-based. */
   readonly matrix: readonly number[]
+  readonly params: Readonly<ConversionSettings>
+  readonly sourceClusterCount?: number
+}
+
+export interface ConversionSettings {
+  mode: 'classic' | 'clusterOutline'
+  mergeRadius: number
+  protectLines: boolean
+  edgeEnhancement: boolean
+  fixSpurs: boolean
+  maxColors: number | 'all'
+  dither: boolean
+  cleanup: boolean
+}
+
+export const defaultSettings: Readonly<ConversionSettings> = Object.freeze({
+  mode: 'clusterOutline', mergeRadius: 0.06, protectLines: true, edgeEnhancement: false,
+  maxColors: 32, dither: false, cleanup: false, fixSpurs: false,
+})
+
+function readSettings(value: unknown): Readonly<ConversionSettings> {
+  if (value !== undefined && !isRecord(value)) throw new Error('作品转换参数无效。')
+  // A saved matrix without a strategy predates cluster conversion.
+  const params = { ...defaultSettings, mode: 'classic' as const, ...value }
+  if (params.mode !== 'classic' && params.mode !== 'clusterOutline') throw new Error('作品转换模式无效。')
+  if (!Number.isFinite(params.mergeRadius) || params.mergeRadius < 0.02 || params.mergeRadius > 0.12) {
+    throw new Error('合并半径应在 0.02 至 0.12 之间。')
+  }
+  if (params.maxColors !== 'all' && (!Number.isSafeInteger(params.maxColors) || params.maxColors < 1)) {
+    throw new Error('最多用色应为正整数或全色。')
+  }
+  if ([params.protectLines, params.edgeEnhancement, params.dither, params.cleanup, params.fixSpurs].some(v => typeof v !== 'boolean')) {
+    throw new Error('作品转换开关应为布尔值。')
+  }
+  return Object.freeze(params)
 }
 
 export function createPattern(input: {
@@ -78,6 +113,8 @@ export function createPattern(input: {
   height: number
   palette: Palette
   matrix: ArrayLike<number>
+  params?: Partial<ConversionSettings>
+  sourceClusterCount?: number
 }): Pattern {
   const { width, height } = input
   if (!Number.isSafeInteger(width) || width < 1 || !Number.isSafeInteger(height) || height < 1) {
@@ -95,7 +132,12 @@ export function createPattern(input: {
     }
     return value
   })
-  return Object.freeze({ width, height, palette, matrix: Object.freeze(matrix) })
+  const params = readSettings(input.params)
+  const sourceClusterCount = input.sourceClusterCount
+  if (sourceClusterCount !== undefined && (!Number.isSafeInteger(sourceClusterCount) || sourceClusterCount < 0)) {
+    throw new Error('源色簇数应为非负整数。')
+  }
+  return Object.freeze({ width, height, palette, matrix: Object.freeze(matrix), params, sourceClusterCount })
 }
 
 export function getCell(pattern: Pattern, x: number, y: number): number {

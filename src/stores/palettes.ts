@@ -23,6 +23,13 @@ export const usePalettesStore = defineStore('palettes', () => {
     reading.value = false
   }
 
+  function selectSnapshot(palette: Palette) {
+    const existing = palettes.value.findIndex(card => JSON.stringify(card) === JSON.stringify(palette))
+    if (existing >= 0) return select(existing)
+    palettes.value = [...palettes.value, palette]
+    select(palettes.value.length - 1)
+  }
+
   async function importPalette() {
     const action = ++latestAction
     reading.value = false
@@ -58,5 +65,5 @@ export const usePalettesStore = defineStore('palettes', () => {
   }
 
   onScopeDispose(() => { latestAction++ })
-  return { palettes, selectedIndex, current, error, reading, select, importPalette }
+  return { palettes, selectedIndex, current, error, reading, select, importPalette, selectSnapshot }
 })

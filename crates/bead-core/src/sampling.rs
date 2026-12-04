@@ -1,4 +1,80 @@
-use super::{ConvertError, CropRect, GridSize, RgbaImage};
+use super::{ConvertError, CropRect, CropRegion, GridSize, RgbaImage};
+
+// Delay division by the grid extent until after voting. For integral crops
+// this keeps overlaps exact across e.g. three equal cells cutting two pixels.
+pub(super) fn scaled_overlaps(
+    origin: f64,
+    extent: f64,
+    scale: f64,
+    cell: u64,
+    limit: usize,
+) -> impl Iterator<Item = (usize, f64)> + Clone {
+    let start = cell as f64 * extent;
+    let end = (cell + 1) as f64 * extent;
+    // Keep subpixel steps relative to the crop origin. At absolute coordinates
+    // the addition can round multiple valid upsampled footprints to one point.
+    let boundary = move |pixel: usize| (pixel as f64 - origin) * scale;
+    let mut first = ((origin + start / scale).floor() as usize).min(limit - 1);
+    let mut last = ((origin + end / scale).ceil() as usize).min(limit);
+    if first > 0 && boundary(first) > start {
+        first -= 1;
+    }
+    if last < limit && boundary(last) < end {
+        last += 1;
+    }
+    (first..last).map(move |pixel| {
+        let left = start.max(boundary(pixel));
+        let right = end.min(boundary(pixel + 1));
+        (pixel, (right - left).max(0.0))
+    })
+}
+
+pub(super) fn sample_fractional(
+    image: &RgbaImage<'_>,
+    crop: CropRegion,
+    grid: GridSize,
+) -> Result<Vec<Option<[f64; 3]>>, ConvertError> {
+    let (width, height) = (grid.width as usize, grid.height as usize);
+    let len = width
+        .checked_mul(height)
+        .ok_or(ConvertError::GridTooLarge)?;
+    let mut samples = Vec::new();
+    samples
+        .try_reserve_exact(len)
+        .map_err(|_| ConvertError::GridTooLarge)?;
+    let origin_x = crop.x.floor() as usize;
+    let origin_y = crop.y.floor() as usize;
+    let columns = (crop.x + crop.width).ceil() as usize - origin_x;
+    let rows = (crop.y + crop.height).ceil() as usize - origin_y;
+    for y in 0..height {
+        let lines = scaled_overlaps(crop.y.fract(), crop.height, height as f64, y as u64, rows);
+        for x in 0..width {
+            let spans =
+                scaled_overlaps(crop.x.fract(), crop.width, width as f64, x as u64, columns);
+            let mut weighted_alpha = 0.0;
+            let mut threshold_margin = 0.0;
+            let mut rgb = [0.0; 3];
+            for (dy, h) in lines.clone() {
+                for (dx, w) in spans.clone() {
+                    let area = w * h;
+                    let offset = ((origin_y + dy) * image.width as usize + origin_x + dx) * 4;
+                    let pixel = &image.rgba[offset..offset + 4];
+                    let alpha = f64::from(pixel[3]);
+                    threshold_margin += area * (alpha - 128.0);
+                    weighted_alpha += area * alpha;
+                    for c in 0..3 {
+                        rgb[c] += f64::from(pixel[c]) * alpha * area;
+                    }
+                }
+            }
+            samples.push(
+                (threshold_margin >= 0.0 && weighted_alpha > 0.0)
+                    .then(|| rgb.map(|v| v / weighted_alpha)),
+            );
+        }
+    }
+    Ok(samples)
+}
 
 /// Integer overlap lengths in units of 1 / grid_extent of a source pixel.
 /// Even when adjacent cells split a pixel, their weights sum exactly to one pixel.
@@ -64,6 +140,30 @@ pub(super) fn sample(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fractional_crop_ending_at_the_image_edge_stays_in_bounds() {
+        let image = RgbaImage {
+            width: 1,
+            height: 1,
+            rgba: &[100, 50, 200, 128],
+        };
+        let crop = CropRegion {
+            x: 0.065,
+            y: 0.065,
+            width: 0.935,
+            height: 0.935,
+        };
+        let grid = GridSize {
+            width: 5,
+            height: 5,
+        };
+        for pixel in sample_fractional(&image, crop, grid).unwrap() {
+            for (v, expected) in pixel.unwrap().into_iter().zip([100.0, 50.0, 200.0]) {
+                assert!((v - expected).abs() < 1e-10);
+            }
+        }
+    }
 
     #[test]
     fn cropped_fractional_footprints_weight_both_axes() {

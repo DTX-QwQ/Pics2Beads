@@ -1,4 +1,5 @@
 import { countMaterials, type Pattern } from '../models/pattern'
+import { occupiedGridSize } from '../models/dimensions'
 import { saveFile } from '../platform/browser'
 import { canvasFont, cellSize, defaultPitchMm, fullSizeCm, paintGrid } from './patternCanvas'
 
@@ -21,7 +22,7 @@ function wrapText(context: CanvasRenderingContext2D, text: string, width: number
   return lines
 }
 
-function drawSheet(canvas: HTMLCanvasElement, pattern: Pattern, pitchMm: number) {
+function drawSheet(canvas: HTMLCanvasElement, pattern: Pattern, pitchMm: number, majorGridLines: boolean) {
   const context = canvas.getContext('2d')
   if (!context) throw new Error('浏览器无法创建 PNG 画布。')
 
@@ -37,6 +38,10 @@ function drawSheet(canvas: HTMLCanvasElement, pattern: Pattern, pitchMm: number)
   context.font = bodyFont
   const heading = `${paletteName}　·　实际 ${actualColors} 色　·　共 ${countFormat.format(totalBeads)} 颗`
   const headingLines = wrapText(context, heading, innerWidth)
+  const occupied = occupiedGridSize(pattern)
+  if (occupied && (occupied.width < pattern.width || occupied.height < pattern.height)) {
+    headingLines.push(...wrapText(context, `图案约 ${fullSizeCm(occupied.width, occupied.height, pitchMm)}`, innerWidth))
+  }
   const columns = Math.max(1, Math.floor(innerWidth / 290))
   const gap = 28
   const columnWidth = (innerWidth - (columns - 1) * gap) / columns
@@ -81,7 +86,7 @@ function drawSheet(canvas: HTMLCanvasElement, pattern: Pattern, pitchMm: number)
       context.fillText(String(row), -7, (row - 0.5) * cellSize)
     }
   }
-  paintGrid(context, pattern, true)
+  paintGrid(context, pattern, true, majorGridLines)
   context.restore()
 
   context.fillStyle = '#29283a'
@@ -111,12 +116,12 @@ function drawSheet(canvas: HTMLCanvasElement, pattern: Pattern, pitchMm: number)
   }
 }
 
-export async function exportPatternPng(pattern: Pattern, sourceName: string, pitchMm = defaultPitchMm) {
+export async function exportPatternPng(pattern: Pattern, sourceName: string, pitchMm = defaultPitchMm, majorGridLines = false) {
   const canvas = document.createElement('canvas')
   try {
     // The same variable face supplies all weights used by the sheet.
     await document.fonts.load(`18px ${canvasFont}`, '拼豆图纸')
-    drawSheet(canvas, pattern, pitchMm)
+    drawSheet(canvas, pattern, pitchMm, majorGridLines)
     const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(result => {
       if (result) resolve(result)
       else reject(new Error('PNG 编码失败，请重试导出。'))
