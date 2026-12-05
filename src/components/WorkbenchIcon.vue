@@ -1,5 +1,6 @@
 <script setup lang="ts">
 type Icon = 'image' | 'import' | 'replace' | 'file' | 'info' | 'shield' | 'frame' | 'warning' | 'drop' | 'palette' | 'grid' | 'export' | 'settings' | 'list'
+  | 'brush' | 'eraser' | 'picker' | 'pan' | 'undo' | 'redo' | 'minus' | 'plus'
 defineProps<{ name: Icon; size?: number }>()
 </script>
 
@@ -21,6 +22,14 @@ defineProps<{ name: Icon; size?: number }>()
     <g v-else-if="name === 'info'"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r=".8" fill="currentColor" stroke="none" /></g>
     <g v-else-if="name === 'shield'"><path d="m12 3 7.5 3v5c0 4.7-3.2 7.9-7.5 10-4.3-2.1-7.5-5.3-7.5-10V6Z" /><path d="m8.7 11.6 2.2 2.2 4.4-4.6" /></g>
     <g v-else-if="name === 'frame'"><path d="M3.5 9V4h5m7 0h5v5m0 6v5h-5m-7 0h-5v-5" /><path d="M9 12h6" /></g>
+    <g v-else-if="name === 'brush'"><path d="m4 15.5 11.7-11.7a2.1 2.1 0 0 1 3 0l1.5 1.5a2.1 2.1 0 0 1 0 3L8.5 20l-6 1.5zM14 5.5 18.5 10M4 15.5 8.5 20" /></g>
+    <g v-else-if="name === 'eraser'"><path d="m3.6 13.7 9.6-9.6a2 2 0 0 1 2.8 0l4 4a2 2 0 0 1 0 2.8L11 20H8l-4.4-3.5a2 2 0 0 1 0-2.8ZM8 9.5l6.5 6.5M11 20h10" /></g>
+    <g v-else-if="name === 'picker'"><path d="m13.7 6.8 3.2-3.2a2.5 2.5 0 0 1 3.5 3.5l-3.2 3.2M11.5 5.5l7 7M13 7l-9 9-.8 4.8L8 20l9-9" /></g>
+    <g v-else-if="name === 'pan'"><path d="M8 12V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v5c0 4-2 7-6 7h-1c-2 0-3.5-.9-5-2.8L3.8 13a1.6 1.6 0 0 1 2.4-2Z" /></g>
+    <g v-else-if="name === 'undo'"><path d="m8 4-5 5 5 5M4 9h10a6 6 0 0 1 0 12" /></g>
+    <g v-else-if="name === 'redo'"><path d="m16 4 5 5-5 5m4-5H10a6 6 0 0 0 0 12" /></g>
+    <g v-else-if="name === 'minus'"><path d="M5 12h14" /></g>
+    <g v-else-if="name === 'plus'"><path d="M5 12h14m-7-7v14" /></g>
     <g v-else-if="name === 'warning'"><path d="m10.5 4.4-8 13.9A1.6 1.6 0 0 0 4 20.7h16a1.6 1.6 0 0 0 1.5-2.4l-8-13.9a1.7 1.7 0 0 0-3 0Z" /><path d="M12 9v4.4m0 3v.1" /></g>
     <g v-else><rect x="3" y="3" width="13" height="13" rx="2" stroke-dasharray="3 3" /><path d="m10 10 4 11 2.1-4.6L21 14Z" /></g>
   </svg>

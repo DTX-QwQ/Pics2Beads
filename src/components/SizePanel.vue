@@ -24,14 +24,14 @@ watch(() => workspace.crop, region => {
   cropError.value = ''
 }, { immediate: true })
 
-const panelPattern = computed(() => workspace.reviewNeeded ? workspace.candidatePattern : workspace.pattern)
-const occupied = computed(() => panelPattern.value ? occupiedGridSize(panelPattern.value) : undefined)
+const occupied = computed(() => workspace.pattern ? occupiedGridSize(workspace.pattern) : undefined)
 const motifText = computed(() => {
-  if (occupied.value === null) return '暂无用豆'
+  const prefix = workspace.reviewNeeded ? '当前图纸 · ' : ''
+  if (occupied.value === null) return prefix + '暂无用豆'
   const box = occupied.value
-  const pattern = panelPattern.value
+  const pattern = workspace.pattern
   if (!box || !pattern || (box.width === pattern.width && box.height === pattern.height)) return ''
-  return '图案约 ' + fullSizeCm(box.width, box.height, workspace.pitchMm)
+  return prefix + '图案约 ' + fullSizeCm(box.width, box.height, workspace.pitchMm)
 })
 
 function setUnit(value: 'grid' | 'cm') {
@@ -148,7 +148,7 @@ function applyCrop() {
       <details class="crop-settings">
         <summary>裁剪区（像素）</summary>
         <form @submit.prevent="applyCrop">
-          <CropSelector v-model="cropDraft" :source="workspace.source" />
+          <CropSelector :key="workspace.source.previewUrl" v-model="cropDraft" :source="workspace.source" />
           <div class="dimension-pair">
             <label v-for="(label, key) in cropFields" :key="key" class="setting-field">{{ label }}
               <input :id="'crop-' + key" v-model.number="cropDraft[key]" type="number" min="0" step="any" required />

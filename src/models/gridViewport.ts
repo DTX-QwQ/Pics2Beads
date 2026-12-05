@@ -1,0 +1,54 @@
+import type { Grid } from './dimensions'
+
+export interface Point { x: number; y: number }
+export interface GridView { left: number; top: number; cell: number }
+
+export function fitGrid(grid: Grid, viewport: Grid): GridView {
+  const cell = Math.min(64, Math.max(1, viewport.width - 24) / grid.width, Math.max(1, viewport.height - 24) / grid.height)
+  return { cell, left: (viewport.width - grid.width * cell) / 2, top: (viewport.height - grid.height * cell) / 2 }
+}
+
+export function gridPoint(view: GridView, point: Point): Point {
+  return { x: (point.x - view.left) / view.cell, y: (point.y - view.top) / view.cell }
+}
+
+export function cellAt(point: Point, grid: Grid): Point | null {
+  return point.x >= 0 && point.x < grid.width && point.y >= 0 && point.y < grid.height
+    ? { x: Math.floor(point.x), y: Math.floor(point.y) } : null
+}
+
+/** Keep the grid point under the wheel or between the fingers attached to its screen anchor. */
+export function anchoredView(view: GridView, from: Point, to: Point, cell: number): GridView {
+  const anchor = gridPoint(view, from)
+  return { cell, left: to.x - anchor.x * cell, top: to.y - anchor.y * cell }
+}
+
+/** Clip the pointer segment before walking grid crossings, including sparse drag events. */
+export function traceCells(from: Point, to: Point, grid: Grid, positions: Set<number>) {
+  const dx = to.x - from.x, dy = to.y - from.y
+  let enter = 0, leave = 1
+  for (const [start, delta, size] of [[from.x, dx, grid.width], [from.y, dy, grid.height]]) {
+    if (delta === 0) {
+      if (start < 0 || start >= size) return
+      continue
+    }
+    const a = -start / delta, b = (size - start) / delta
+    enter = Math.max(enter, Math.min(a, b))
+    leave = Math.min(leave, Math.max(a, b))
+  }
+  if (enter > leave) return
+  if (enter === leave && !cellAt({ x: from.x + dx * enter, y: from.y + dy * enter }, grid)) return
+
+  const axisCell = (value: number, size: number) => Math.min(size - 1, Math.max(0, Math.floor(value)))
+  let x = axisCell(from.x + dx * enter, grid.width), y = axisCell(from.y + dy * enter, grid.height)
+  const endX = axisCell(from.x + dx * leave, grid.width), endY = axisCell(from.y + dy * leave, grid.height)
+  const stepX = Math.sign(dx), stepY = Math.sign(dy)
+  positions.add(y * grid.width + x)
+  while (x !== endX || y !== endY) {
+    const crossX = x === endX ? Infinity : (x + (dx > 0 ? 1 : 0) - from.x) / dx
+    const crossY = y === endY ? Infinity : (y + (dy > 0 ? 1 : 0) - from.y) / dy
+    if (crossX <= crossY) x += stepX
+    if (crossY <= crossX) y += stepY
+    positions.add(y * grid.width + x)
+  }
+}

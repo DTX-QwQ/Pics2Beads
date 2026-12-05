@@ -86,7 +86,9 @@ function editCustomLimit(event: Event) {
         </label>
         <label><span>清理孤立杂点</span><input v-model="workspace.cleanup" type="checkbox" /></label>
       </div>
-
+      <button v-if="workspace.pattern && (workspace.edited || workspace.convertError)" type="button" class="replace-button recalculate"
+        :disabled="workspace.maxColors === null || workspace.converting"
+        @click="workspace.generate"><WorkbenchIcon name="replace" :size="15" />重新转换</button>
     </div>
   </details>
 </template>

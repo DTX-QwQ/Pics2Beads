@@ -1,0 +1,23 @@
+{
+  "id": "four-near",
+  "name": "近色四条",
+  "version": "1",
+  "colors": [
+    {
+      "code": "001",
+      "hex": "#F1EDE7"
+    },
+    {
+      "code": "002",
+      "hex": "#DED9D2"
+    },
+    {
+      "code": "003",
+      "hex": "#7F898F"
+    },
+    {
+      "code": "004",
+      "hex": "#707A80"
+    }
+  ]
+}

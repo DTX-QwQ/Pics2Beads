@@ -1,6 +1,7 @@
-import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { defaultPitchMm, scaledGrid, type Grid } from '../models/dimensions'
+import { applyPatternEdit, materialDeltaText, planColorReplacement, planStroke, type EditorTool, type PatternEdit } from '../models/editing'
 import { countMaterials, createPattern, defaultSettings, type ConversionSettings, type Pattern } from '../models/pattern'
 import { decodeImage, type SourceImage } from '../platform/browser'
 import { fullCrop, loadCurrentWork, saveCurrentWork, validCrop } from '../platform/currentWork'
@@ -48,6 +49,24 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const sourceName = computed(() => current.value?.source.file.name)
   const candidatePattern = computed(() => candidate.value?.pattern ?? null)
   const materials = computed(() => pattern.value ? countMaterials(pattern.value) : null)
+  const colorOptions = computed(() => {
+    const used = new Map(materials.value?.materials.map(item => [item.index, item]))
+    return pattern.value?.palette.colors.map((color, i) => used.get(i + 1) ?? { ...color, index: i + 1 }) ?? []
+  })
+  const tool = ref<EditorTool>('brush')
+  const brushIndex = ref(1)
+  const selectedMaterialIndex = ref<number | null>(null)
+  const previewIndex = ref<number | null>(null)
+  const highlightIndex = computed(() => previewIndex.value ?? selectedMaterialIndex.value)
+  type HistoryEntry = { edit: PatternEdit; wasEdited: boolean }
+  const past = shallowReactive<HistoryEntry[]>([])
+  const future = shallowReactive<HistoryEntry[]>([])
+  const canUndo = computed(() => past.length > 0)
+  const canRedo = computed(() => future.length > 0)
+  const editFeedback = ref('')
+  const colorConflict = shallowRef<{
+    base: Pattern; color: number; edit: PatternEdit; requiredColors: number
+  } | null>(null)
   const inputs = computed(() => {
     const image = source.value
     const grid = gridSize.value
@@ -67,6 +86,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   let taskId = 0
   let workVersion = 0
   let replacing = false
+  let strokeBase: Pattern | null = null
 
   async function persist() {
     const id = ++saveId
@@ -85,8 +105,19 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   function accept(revision: Revision) {
+    const oldCard = pattern.value?.palette
+    const nextCard = revision.pattern.palette
+    const oldCode = oldCard?.id === nextCard.id ? oldCard.colors[brushIndex.value - 1]?.code : undefined
+    const nextIndex = nextCard.colors.findIndex(color => color.code === oldCode)
+    brushIndex.value = nextIndex < 0 ? (revision.pattern.matrix.find(index => index > 0) ?? 1) : nextIndex + 1
     const previous = current.value?.source
     current.value = revision
+    selectedMaterialIndex.value = null
+    previewIndex.value = null
+    strokeBase = null
+    past.length = future.length = 0
+    editFeedback.value = ''
+    colorConflict.value = null
     candidate.value = null
     reviewNeeded.value = false
     edited.value = false
@@ -122,6 +153,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
 
   function keepCurrent() {
     if (!current.value) return
+    strokeBase = null
     ++taskId
     ++workVersion
     ++lastRequest
@@ -135,13 +167,122 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (previous && previous !== source.value) URL.revokeObjectURL(previous.previewUrl)
   }
 
-  function applyEditedMatrix(matrix: ArrayLike<number>) {
-    if (!current.value) return
-    const changed = createPattern({ ...current.value.pattern, matrix })
-    keepCurrent()
-    current.value = { ...current.value, pattern: changed }
-    edited.value = true
+  function selectInk(index: number) {
+    if (!pattern.value || !Number.isInteger(index) || index < 1 || index > pattern.value.palette.colors.length) return
+    brushIndex.value = index
+    tool.value = 'brush'
+  }
+
+  function beginStroke() {
+    if (colorConflict.value) return null
+    strokeBase = pattern.value
+    return strokeBase
+  }
+
+  function releaseDeferredResult() {
+    // A finger can turn out to be the start of a pinch or a no-op. Resume the pending conversion.
+    if (candidate.value && !reviewNeeded.value && !colorConflict.value) accept(candidate.value)
+  }
+
+  function cancelStroke(base: Pattern) {
+    if (strokeBase !== base) return
+    strokeBase = null
+    releaseDeferredResult()
+  }
+
+  function prepareEdit() {
+    if (!current.value || colorConflict.value) return false
+    strokeBase = null
+    if (busy.value || converting.value || candidate.value || reviewNeeded.value || convertError.value || !inputs.value) keepCurrent()
+    return true
+  }
+
+  function writeEdit(edit: PatternEdit, action: '编辑' | '撤销' | '重做', dirty: boolean) {
+    const revision = current.value!
+    const undoing = action === '撤销'
+    const changed = applyPatternEdit(revision.pattern, edit, undoing)
+    ++workVersion
+    replacing = true
+    try {
+      maxColors.value = changed.params.maxColors
+      current.value = { ...revision, pattern: changed }
+      if (selectedMaterialIndex.value !== null && !materials.value?.materials.some(item => item.index === selectedMaterialIndex.value)) {
+        selectedMaterialIndex.value = null
+      }
+      edited.value = dirty
+      editFeedback.value = action + ' · ' + (materialDeltaText(changed, edit, undoing) || edit.cells.length + ' 格')
+    } finally {
+      replacing = false
+    }
     void persist()
+  }
+
+  function commitEdit(edit: PatternEdit) {
+    if (!edit.cells.length || !prepareEdit()) return false
+    past.push({ edit, wasEdited: edited.value })
+    future.length = 0
+    writeEdit(edit, '编辑', true)
+    return true
+  }
+
+  function replaceMaterial(base: Pattern, from: number, to: number) {
+    const used = materials.value?.materials
+    if (base !== pattern.value || from === to || colorConflict.value || !used?.some(item => item.index === from)
+      || !Number.isInteger(to) || to < 1 || to > base.palette.colors.length) return 'unavailable'
+    if (!commitEdit(planColorReplacement(base, from, to))) return 'unavailable'
+    selectInk(to)
+    selectedMaterialIndex.value = to
+    return 'applied'
+  }
+
+  function finishStroke(base: Pattern, positions: ReadonlySet<number>, color: number) {
+    if (base !== strokeBase || base !== pattern.value || colorConflict.value) return
+    const { edit, requiredColors } = planStroke(base, positions, color)
+    if (!edit.cells.length) { cancelStroke(base); return }
+    strokeBase = null
+    const limit = base.params.maxColors
+    if (limit !== 'all' && requiredColors > limit && color > 0
+        && !materials.value?.materials.some(item => item.index === color)) {
+      colorConflict.value = { base, color, edit, requiredColors }
+    } else commitEdit(edit)
+  }
+
+  function resolveColorConflict(action: 'cancel' | 'raise' | 'replace', replaceIndex?: number) {
+    const conflict = colorConflict.value
+    colorConflict.value = null
+    if (!conflict || conflict.base !== pattern.value) return
+    if (action === 'cancel') { releaseDeferredResult(); return }
+    if (action === 'raise') {
+      commitEdit({ ...conflict.edit, afterLimit: conflict.requiredColors })
+    } else if (replaceIndex !== undefined && materials.value?.materials.some(item => item.index === replaceIndex)) {
+      commitEdit(planColorReplacement(conflict.base, replaceIndex, conflict.color, conflict.edit))
+    }
+  }
+
+  function undo() {
+    if (!past.length || !prepareEdit()) return
+    const entry = past.pop()!
+    future.push(entry)
+    writeEdit(entry.edit, '撤销', entry.wasEdited)
+  }
+
+  function redo() {
+    if (!future.length || !prepareEdit()) return
+    const entry = future.pop()!
+    past.push(entry)
+    writeEdit(entry.edit, '重做', true)
+  }
+
+  function applyEditedMatrix(matrix: ArrayLike<number>) {
+    const base = pattern.value
+    if (!base) return
+    const changed = createPattern({ ...base, matrix })
+    const edit: PatternEdit = { cells: [], beforeLimit: base.params.maxColors, afterLimit: base.params.maxColors }
+    changed.matrix.forEach((after, position) => {
+      const before = base.matrix[position]
+      if (before !== after) edit.cells.push({ position, before, after })
+    })
+    commitEdit(edit)
   }
 
   async function requestConversion() {
@@ -149,7 +290,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const input = inputs.value
     candidate.value = null
     reviewNeeded.value = edited.value && current.value !== null
-    if (!edited.value) current.value = null
+    colorConflict.value = null
     convertError.value = ''
     converting.value = hasGenerated.value && input !== null
     if (!hasGenerated.value || !input) return
@@ -164,7 +305,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         params, sourceClusterCount: result.sourceClusterCount,
       })
       const revision = { source: job.source, pattern: converted, crop: job.crop, aspectLocked: aspectLocked.value }
-      if (reviewNeeded.value) candidate.value = revision
+      if (reviewNeeded.value || strokeBase || colorConflict.value) candidate.value = revision
       else accept(revision)
     } catch (cause) {
       if (id === taskId) convertError.value = cause instanceof Error ? cause.message : '未能生成图纸，请重试。'
@@ -236,6 +377,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       pitchEstimated.value = saved.pitchEstimated
       current.value = saved
       edited.value = saved.edited
+      brushIndex.value = saved.pattern.matrix.find(index => index > 0) ?? 1
       hasGenerated.value = true
     } catch {
       if (request === lastRequest && !source.value) storageError.value = '未能恢复上次的本地作品，可重新导入原图。'
@@ -289,5 +431,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     dither, cleanup, fixSpurs, gridSize, setGrid, aspectLocked, lockAspect, crop, setCrop, pitchMm, pitchEstimated, setPitch,
     pattern, materials, hasGenerated, converting, convertError, generate, sourceName,
     candidatePattern, edited, reviewNeeded, keepCurrent, acceptCandidate, applyEditedMatrix,
+    tool, brushIndex, selectInk, beginStroke, cancelStroke, finishStroke, canUndo, canRedo, undo, redo, editFeedback,
+    colorOptions, selectedMaterialIndex, previewIndex, highlightIndex, replaceMaterial, colorConflict, resolveColorConflict,
   }
 })

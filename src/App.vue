@@ -7,6 +7,7 @@ import SizePanel from './components/SizePanel.vue'
 import MaterialList from './components/MaterialList.vue'
 import PalettePanel from './components/PalettePanel.vue'
 import PatternCanvas from './components/PatternCanvas.vue'
+import PatternEditor from './components/PatternEditor.vue'
 import WorkbenchIcon from './components/WorkbenchIcon.vue'
 import { pickImage } from './platform/browser'
 import { fullSizeCm } from './render/patternCanvas'
@@ -17,6 +18,7 @@ const workspace = useWorkspaceStore()
 const { source, busy, error, pattern, gridSize, materials, converting, convertError, maxColors } = storeToRefs(workspace)
 const dragDepth = ref(0)
 const actualSize = ref(false)
+const editor = ref<InstanceType<typeof PatternEditor>>()
 const majorGridLines = ref(false)
 const viewOriginal = ref(false)
 const pickerError = ref('')
@@ -70,6 +72,16 @@ async function exportSheet() {
 function togglePreview() {
   viewOriginal.value = !viewOriginal.value
   actualSize.value = false
+}
+
+function toggleMaterial(index: number) {
+  if (workspace.selectedMaterialIndex === index) {
+    workspace.selectedMaterialIndex = null
+    return
+  }
+  workspace.selectedMaterialIndex = index
+  workspace.selectInk(index)
+  viewOriginal.value = false
 }
 
 async function chooseFile() {
@@ -158,24 +170,24 @@ onUnmounted(() => {
               <WorkbenchIcon name="replace" :size="16" />更换图片
             </button>
           </header>
-          <div class="mat" :class="{ dragging: dragDepth > 0 }" @dragenter.prevent="enter"
+          <div class="canvas-area" @dragenter.prevent="enter"
             @dragover.prevent @dragleave.prevent="dragDepth = Math.max(0, dragDepth - 1)" @drop.prevent="drop">
-            <div class="ruler-origin" aria-hidden="true"><i></i></div>
-            <div class="ruler ruler-top" aria-hidden="true"></div>
-            <div class="ruler ruler-left" aria-hidden="true"></div>
-            <div v-if="!source" class="empty-state">
-              <BeadCamera />
-              <h3><span class="pointer-copy">拖放图片到这里</span><span class="touch-copy">选择一张原图</span></h3>
-              <p><span class="pointer-copy">或从设备中选择一张图片</span><span class="touch-copy">可从相册或本机文件中导入</span></p>
-              <button type="button" class="primary-button" @click="chooseFile">
-                <WorkbenchIcon name="import" :size="18" />导入图片
-              </button>
-            </div>
-            <div v-else-if="viewingGrid && pattern" class="image-viewport grid-viewport" :class="{ native: actualSize }">
-              <PatternCanvas :pattern="pattern" :show-codes="actualSize" :major-grid-lines="majorGridLines" />
-            </div>
-            <div v-else class="image-viewport" :class="{ native: actualSize }">
-              <img class="original" :src="source.previewUrl" :alt="source.file.name + ' 的原图预览'" />
+            <PatternEditor v-if="viewingGrid && pattern" ref="editor" :pattern="pattern" :major-grid-lines="majorGridLines" />
+            <div v-else class="mat">
+              <div class="ruler-origin" aria-hidden="true"><i></i></div>
+              <div class="ruler ruler-top" aria-hidden="true"></div>
+              <div class="ruler ruler-left" aria-hidden="true"></div>
+              <div v-if="!source" class="empty-state">
+                <BeadCamera />
+                <h3><span class="pointer-copy">拖放图片到这里</span><span class="touch-copy">选择一张原图</span></h3>
+                <p><span class="pointer-copy">或从设备中选择一张图片</span><span class="touch-copy">可从相册或本机文件中导入</span></p>
+                <button type="button" class="primary-button" @click="chooseFile">
+                  <WorkbenchIcon name="import" :size="18" />导入图片
+                </button>
+              </div>
+              <div v-else class="image-viewport" :class="{ native: actualSize }">
+                <img class="original" :src="source.previewUrl" :alt="source.file.name + ' 的原图预览'" />
+              </div>
             </div>
             <div v-if="dragDepth > 0" class="drop-overlay">
               <span><WorkbenchIcon name="drop" />松开以导入图片</span>
@@ -190,8 +202,8 @@ onUnmounted(() => {
               <button v-if="pattern" type="button" class="view-button" @click="togglePreview">
                 <WorkbenchIcon :name="viewingGrid ? 'image' : 'grid'" :size="14" />{{ viewingGrid ? '查看原图' : '查看图纸' }}
               </button>
-              <button v-if="viewingGrid" type="button" class="view-button" :aria-pressed="actualSize" @click="actualSize = !actualSize">
-                <WorkbenchIcon name="frame" :size="14" />{{ actualSize ? '适应画布' : '查看色号' }}
+              <button v-if="viewingGrid" type="button" class="view-button" @click="editor?.showCodes()">
+                <WorkbenchIcon name="grid" :size="14" />查看色号
               </button>
               <button v-else class="view-button" type="button" :aria-pressed="actualSize" @click="actualSize = !actualSize"
                 :title="actualSize ? '切换为适应画布' : '切换为原始尺寸'">
@@ -205,7 +217,7 @@ onUnmounted(() => {
         <section v-if="workspace.reviewNeeded" class="info-panel candidate-panel" aria-label="确认重新转换">
           <h2>保留手工修改</h2>
           <p>画布、用量和导出沿用当前图纸。应用新图纸会替换手工修改。</p>
-          <details v-if="workspace.candidatePattern">
+          <details v-if="workspace.candidatePattern" open>
             <summary>预览新图纸 · {{ workspace.candidatePattern.width }} × {{ workspace.candidatePattern.height }} 格</summary>
             <PatternCanvas :pattern="workspace.candidatePattern" :show-codes="false" :major-grid-lines="majorGridLines" />
           </details>
@@ -215,7 +227,7 @@ onUnmounted(() => {
               @click="workspace.acceptCandidate">应用新图纸</button>
           </div>
         </section>
-        <MaterialList v-if="materials" :usage="materials" />
+        <MaterialList v-if="materials && pattern" :pattern="pattern" :usage="materials" @toggle-material="toggleMaterial" />
       </div>
 
       <aside class="inspector">

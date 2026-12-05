@@ -1,0 +1,30 @@
+<script setup lang="ts">
+import type { EditorTool } from '../models/editing'
+import { useWorkspaceStore } from '../stores/workspace'
+import ColorSelect from './ColorSelect.vue'
+import WorkbenchIcon from './WorkbenchIcon.vue'
+
+const workspace = useWorkspaceStore()
+const tools = [
+  ['brush', '画笔', 'B'], ['eraser', '橡皮', 'E'], ['picker', '取色', 'I'], ['pan', '平移', 'H'],
+] as const satisfies readonly (readonly [EditorTool, string, string])[]
+</script>
+
+<template>
+  <div class="editor-toolbar" role="group" aria-label="图纸编辑工具">
+    <div class="tool-strip" role="group" aria-label="当前工具">
+      <button v-for="[id, label, key] in tools" :key="id" type="button" class="tool-button"
+        :aria-pressed="workspace.tool === id" :title="label + ' (' + key + ')'" @click="workspace.tool = id">
+        <WorkbenchIcon :name="id" :size="17" />{{ label }}
+      </button>
+    </div>
+    <ColorSelect class="brush-ink" label="画笔色号" show-label filter-by-usage :options="workspace.colorOptions"
+      :model-value="workspace.brushIndex" @preview="workspace.previewIndex = $event" @update:model-value="workspace.selectInk" />
+    <div class="history-controls" role="group" aria-label="编辑历史">
+      <button class="icon-button" type="button" aria-label="撤销" title="撤销 (Ctrl / ⌘ Z)"
+        :disabled="!workspace.canUndo" @click="workspace.undo"><WorkbenchIcon name="undo" :size="17" /></button>
+      <button class="icon-button" type="button" aria-label="重做" title="重做 (Ctrl / ⌘ Shift Z)"
+        :disabled="!workspace.canRedo" @click="workspace.redo"><WorkbenchIcon name="redo" :size="17" /></button>
+    </div>
+  </div>
+</template>

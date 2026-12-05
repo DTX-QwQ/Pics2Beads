@@ -3,12 +3,82 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { cellsToCm, cmToCells, fullSizeCm, occupiedGridSize, scaledGrid } from '../src/models/dimensions.ts'
 import { countMaterials, createPattern, defaultSettings, getCell, parsePaletteJson, validatePalette } from '../src/models/pattern.ts'
+import { applyPatternEdit, materialDeltaText, planColorReplacement, planStroke } from '../src/models/editing.ts'
+import { anchoredView, cellAt, fitGrid, gridPoint, traceCells } from '../src/models/gridViewport.ts'
 
 function fixture(name) {
   return readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8')
 }
 
 const redBlue = parsePaletteJson(fixture('红蓝测试色卡'))
+
+test('整图换色按色号替换所有匹配格，保留空格、同 HEX 的其他色号和用色上限', () => {
+  const palette = { ...redBlue, colors: [...redBlue.colors, { code: '001', hex: '#FF0000' }] }
+  const base = createPattern({ width: 3, height: 2, palette, matrix: [1, 2, 0, 1, 2, 1], params: { maxColors: 2 } })
+  const edit = planColorReplacement(base, 1, 3)
+  const swapped = applyPatternEdit(base, edit)
+  assert.deepEqual(swapped.matrix, [3, 2, 0, 3, 2, 3])
+  assert.equal(swapped.params.maxColors, 2)
+  const merge = planColorReplacement(swapped, 2, 3)
+  const merged = applyPatternEdit(swapped, merge)
+  assert.deepEqual(merged.matrix, [3, 3, 0, 3, 3, 3])
+  assert.deepEqual(countMaterials(merged).materials.map(m => [m.code, m.count]), [['001', 5]])
+  assert.deepEqual(applyPatternEdit(merged, merge, true), swapped)
+  assert.deepEqual(applyPatternEdit(swapped, edit, true), base)
+  assert.deepEqual(planColorReplacement(swapped, 1, 2).cells, [])
+  assert.deepEqual(planColorReplacement(base, 1, 1).cells, [])
+  assert.throws(() => planColorReplacement(base, 0, 2), RangeError)
+  assert.throws(() => planColorReplacement(base, 1, 4), RangeError)
+})
+
+test('超限笔划与整图替换命中同一格时只记录一次', () => {
+  const base = createPattern({ width: 2, height: 2, palette: redBlue, matrix: [1, 0, 1, 0], params: { maxColors: 1 } })
+  const stroke = planStroke(base, new Set([0, 1]), 2).edit
+  const edit = planColorReplacement(base, 1, 2, stroke)
+  assert.equal(edit.cells.length, 3)
+  const result = applyPatternEdit(base, edit)
+  assert.deepEqual(result.matrix, [2, 2, 2, 0])
+  assert.deepEqual(applyPatternEdit(result, edit, true), base)
+})
+
+test('放大和平移保持锚点，格线的右边与下边按下一格寻址', () => {
+  const grid = { width: 4, height: 2 }
+  const fit = fitGrid(grid, { width: 200, height: 120 })
+  const anchor = { x: 78, y: 42 }, moved = { x: 51, y: 76 }
+  const view = anchoredView(fit, anchor, moved, fit.cell * 2)
+  assert.deepEqual(gridPoint(view, moved), gridPoint(fit, anchor))
+  assert.deepEqual(cellAt(gridPoint(view, { x: view.left + view.cell, y: view.top + view.cell }), grid), { x: 1, y: 1 })
+  assert.equal(cellAt(gridPoint(view, { x: view.left + 4 * view.cell, y: view.top }), grid), null)
+})
+
+test('稀疏笔划补全经过的格子，越界、折返和对角过格点均不会多画', () => {
+  const grid = { width: 4, height: 3 }, cells = new Set()
+  traceCells({ x: -10, y: 1.7 }, { x: 9, y: 1.7 }, grid, cells)
+  traceCells({ x: 3.8, y: 1.7 }, { x: 0.2, y: 1.7 }, grid, cells)
+  traceCells({ x: 4, y: -10 }, { x: 4, y: 5 }, grid, cells)
+  assert.deepEqual([...cells], [4, 5, 6, 7])
+  cells.clear()
+  traceCells({ x: 2.5, y: 2.5 }, { x: -2.5, y: -2.5 }, grid, cells)
+  assert.deepEqual([...cells], [10, 5, 0])
+})
+
+test('整笔限色检查考虑原色消失，撤销和重做连同上限一起恢复', () => {
+  const base = createPattern({ width: 2, height: 2, palette: redBlue, matrix: [1, 1, 0, 0], params: { maxColors: 1 } })
+  assert.equal(planStroke(base, new Set([0, 1]), 2).requiredColors, 1)
+  const { edit, requiredColors } = planStroke(base, new Set([0, 3]), 2)
+  assert.equal(requiredColors, 2)
+  edit.afterLimit = requiredColors
+  const painted = applyPatternEdit(base, edit)
+  assert.deepEqual(painted.matrix, [2, 1, 0, 2])
+  assert.equal(materialDeltaText(base, edit, false), 'R −1 颗、B +2 颗')
+  assert.equal(materialDeltaText(base, edit, true), 'R +1 颗、B −2 颗')
+  assert.equal(painted.palette, base.palette)
+  assert.equal(painted.params.maxColors, 2)
+  const undone = applyPatternEdit(painted, edit, true)
+  assert.deepEqual(undone, base)
+  assert.deepEqual(applyPatternEdit(undone, edit), painted)
+  assert.equal(planStroke(painted, new Set([0, 3]), 2).edit.cells.length, 0)
+})
 
 test('格距和厘米换算保留取整后的长宽及裁剪区方向', () => {
   assert.deepEqual(scaledGrid({ width: 400, height: 300 }, 'width', 52), { width: 52, height: 39 })

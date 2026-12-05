@@ -12,21 +12,35 @@ function labelColor(hex: string): string {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000' : '#fff'
 }
 
-/** The transform sets the grid origin. Matrix indices always refer to the pattern snapshot. */
-export function paintGrid(context: CanvasRenderingContext2D, pattern: Pattern, showCodes: boolean, majorGridLines = false) {
+interface GridWindow {
+  x0: number; x1: number; y0: number; y1: number
+}
+
+/** The editor can draw just its visible cells. Exports use the whole committed matrix. */
+export function paintGrid(context: CanvasRenderingContext2D, pattern: Pattern, showCodes: boolean, majorGridLines = false,
+  visible?: GridWindow, stroke?: { positions: ReadonlySet<number>; color: number },
+  highlight?: { index: number; cellPixels: number }) {
   const { width, height, matrix, palette } = pattern
+  const { x0, x1, y0, y1 } = visible ?? { x0: 0, x1: width, y0: 0, y1: height }
   const w = width * cellSize
   const h = height * cellSize
   const inks = showCodes ? palette.colors.map(color => labelColor(color.hex)) : []
+  const outline = highlight ? new Path2D() : null
+  const indexAt = (position: number) => stroke?.positions.has(position) ? stroke.color : matrix[position]
+  function edge(x: number, y: number, endX: number, endY: number) {
+    outline!.moveTo(x, y)
+    outline!.lineTo(endX, endY)
+  }
   context.save()
   context.fillStyle = '#fff'
   context.fillRect(0, 0, w, h)
   context.font = `600 13px ${canvasFont}`
   context.textAlign = 'center'
   context.textBaseline = 'middle'
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const index = matrix[y * width + x]
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const position = y * width + x
+      const index = indexAt(position)
       const left = x * cellSize
       const top = y * cellSize
       if (index === 0) {
@@ -38,6 +52,13 @@ export function paintGrid(context: CanvasRenderingContext2D, pattern: Pattern, s
       const color = palette.colors[index - 1]
       context.fillStyle = color.hex
       context.fillRect(left, top, cellSize, cellSize)
+      if (highlight && index === highlight.index) {
+        const right = left + cellSize, bottom = top + cellSize
+        if (x === 0 || indexAt(position - 1) !== index) edge(left, top, left, bottom)
+        if (x === width - 1 || indexAt(position + 1) !== index) edge(right, top, right, bottom)
+        if (y === 0 || indexAt(position - width) !== index) edge(left, top, right, top)
+        if (y === height - 1 || indexAt(position + width) !== index) edge(left, bottom, right, bottom)
+      }
       if (showCodes) {
         context.fillStyle = inks[index - 1]
         context.fillText(color.code, left + cellSize / 2, top + cellSize / 2, cellSize - 4)
@@ -47,27 +68,46 @@ export function paintGrid(context: CanvasRenderingContext2D, pattern: Pattern, s
   // A light and a dark edge keep adjacent cells visible across the entire palette.
   for (const [offset, ink] of [[-1, 'rgba(255,255,255,.55)'], [0, 'rgba(28,29,38,.35)']] as const) {
     context.fillStyle = ink
-    for (let x = 1; x < width; x++) context.fillRect(x * cellSize + offset, 0, 1, h)
-    for (let y = 1; y < height; y++) context.fillRect(0, y * cellSize + offset, w, 1)
+    for (let x = Math.max(1, x0); x < Math.min(width, x1 + 1); x++) context.fillRect(x * cellSize + offset, 0, 1, h)
+    for (let y = Math.max(1, y0); y < Math.min(height, y1 + 1); y++) context.fillRect(0, y * cellSize + offset, w, 1)
   }
   if (majorGridLines) {
     // A light casing around a dark core remains legible over both black and white beads.
     for (const [thickness, ink] of [[4, '#ffffffcc'], [2, '#393b48']] as const) {
       context.fillStyle = ink
-      for (let x = 5; x < width; x += 5) context.fillRect(x * cellSize - thickness / 2, 0, thickness, h)
-      for (let y = 5; y < height; y += 5) context.fillRect(0, y * cellSize - thickness / 2, w, thickness)
+      for (let x = Math.max(5, Math.ceil(x0 / 5) * 5); x < Math.min(width, x1 + 1); x += 5) context.fillRect(x * cellSize - thickness / 2, 0, thickness, h)
+      for (let y = Math.max(5, Math.ceil(y0 / 5) * 5); y < Math.min(height, y1 + 1); y += 5) context.fillRect(0, y * cellSize - thickness / 2, w, thickness)
     }
   }
   context.strokeStyle = '#868491'
   context.lineWidth = 1
   context.strokeRect(0.5, 0.5, w - 1, h - 1)
+  if (outline && highlight) {
+    // Keep the luminous rim legible at fit-to-screen and at individual bead scale.
+    const unit = cellSize / highlight.cellPixels
+    const rim = Math.min(3.5, highlight.cellPixels * 0.48)
+    context.lineCap = 'round'
+    context.strokeStyle = '#6350cb'
+    context.lineWidth = rim * unit
+    context.shadowColor = '#7965dd'
+    context.shadowBlur = rim * 1.4 * unit * context.getTransform().a
+    context.stroke(outline)
+    context.shadowBlur = 0
+    context.lineWidth *= 0.42
+    context.strokeStyle = '#fff'
+    context.stroke(outline)
+  }
   context.restore()
 }
 
 export function drawPatternPreview(canvas: HTMLCanvasElement, pattern: Pattern, showCodes = false, majorGridLines = false): void {
-  canvas.width = pattern.width * cellSize
-  canvas.height = pattern.height * cellSize
+  const width = pattern.width * cellSize, height = pattern.height * cellSize
+  // A review thumbnail fits a 300 CSS-pixel panel. Avoid allocating a print-sized bitmap for it.
+  const scale = showCodes ? 1 : Math.min(1, 1200 / width, 600 / height)
+  canvas.width = Math.max(1, Math.round(width * scale))
+  canvas.height = Math.max(1, Math.round(height * scale))
   const context = canvas.getContext('2d')
   if (!context) throw new Error('无法绘制图纸，请检查浏览器是否支持 Canvas。')
+  context.scale(canvas.width / width, canvas.height / height)
   paintGrid(context, pattern, showCodes, majorGridLines)
 }
