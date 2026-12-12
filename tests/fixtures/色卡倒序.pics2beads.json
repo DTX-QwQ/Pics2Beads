@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "name": "一个空格.png",
+    "type": "image/png",
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGP4z8Dwn4Hh/38GCPj/HwA22wX7WgqwDAAAAABJRU5ErkJggg=="
+  },
+  "edited": true,
+  "pitchMm": 5,
+  "pattern": {
+    "width": 2,
+    "height": 2,
+    "matrix": [1, 2, 0, 2],
+    "params": { "maxColors": 8 },
+    "palette": {
+      "id": "red-blue-test",
+      "name": "红蓝测试色卡",
+      "version": "1",
+      "colors": [
+        { "code": "B", "name": "蓝", "hex": "#0000FF" },
+        { "code": "R", "name": "红", "hex": "#FF0000" }
+      ]
+    }
+  }
+}

@@ -39,6 +39,10 @@ export function pickPaletteFile(): Promise<File | null> {
   return pickFile('.json,application/json')
 }
 
+export function pickWorkFile(): Promise<File | null> {
+  return pickFile('.pics2beads.json,.json,application/json')
+}
+
 export function saveFile(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')

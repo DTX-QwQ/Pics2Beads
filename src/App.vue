@@ -3,15 +3,16 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import BeadCamera from './components/BeadCamera.vue'
 import ConversionPanel from './components/ConversionPanel.vue'
+import ExportDialog from './components/ExportDialog.vue'
 import SizePanel from './components/SizePanel.vue'
 import MaterialList from './components/MaterialList.vue'
 import PalettePanel from './components/PalettePanel.vue'
 import PatternCanvas from './components/PatternCanvas.vue'
 import PatternEditor from './components/PatternEditor.vue'
 import WorkbenchIcon from './components/WorkbenchIcon.vue'
-import { pickImage } from './platform/browser'
+import { pickImage, pickWorkFile } from './platform/browser'
+import { saveWorkFile } from './platform/workFile'
 import { fullSizeCm } from './render/patternCanvas'
-import { exportPatternPng } from './render/patternPng'
 import { useWorkspaceStore } from './stores/workspace'
 
 const workspace = useWorkspaceStore()
@@ -23,16 +24,21 @@ const materialList = ref<InstanceType<typeof MaterialList>>()
 const majorGridLines = ref(false)
 const viewOriginal = ref(false)
 const pickerError = ref('')
-const exportError = ref('')
-const exporting = ref(false)
+const workFileError = ref('')
+const downloading = ref(false)
 const replaceButton = ref<HTMLButtonElement>()
-const notice = computed(() => pickerError.value || error.value || convertError.value || exportError.value || workspace.storageError)
+const notice = computed(() => pickerError.value || error.value || convertError.value || workspace.storageError)
 const viewingGrid = computed(() => !!pattern.value && !viewOriginal.value)
 const sheetSize = computed(() => pattern.value ?? gridSize.value)
 const sheetLimit = computed(() => pattern.value?.params.maxColors)
 const numbers = new Intl.NumberFormat('zh-CN')
+const saveStatus = computed(() => {
+  if (!pattern.value) return '本地模式'
+  if (workspace.saving) return '正在自动保存'
+  return workspace.storageError ? '自动保存失败' : '已自动保存'
+})
 const canvasStatus = computed(() => {
-  if (busy.value) return '正在读取图片…'
+  if (busy.value) return '正在读取文件…'
   if (converting.value) return '正在生成图纸…'
   if (viewingGrid.value && pattern.value) return `${pattern.value.width} × ${pattern.value.height} 格`
   return source.value ? `${source.value.width} × ${source.value.height} px` : '等待导入'
@@ -55,18 +61,34 @@ watch(source, () => {
   actualSize.value = false
   viewOriginal.value = false
 })
-watch(pattern, () => { exportError.value = '' })
+watch(pattern, () => {
+  workFileError.value = ''
+})
 
-async function exportSheet() {
-  if (!pattern.value || !workspace.sourceName || exporting.value) return
-  exportError.value = ''
-  exporting.value = true
+async function openWork() {
   try {
-    await exportPatternPng(pattern.value, workspace.sourceName, workspace.pitchMm, majorGridLines.value)
+    const file = await pickWorkFile()
+    if (!file) return
+    pickerError.value = ''
+    workFileError.value = ''
+    await workspace.restore(file)
   } catch (cause) {
-    exportError.value = cause instanceof Error ? cause.message : '图纸导出失败，请重试。'
+    const detail = cause instanceof Error && !(cause instanceof DOMException) ? cause.message : '请重新选择文件。'
+    workFileError.value = '无法打开作品。' + detail
+  }
+}
+
+async function downloadWork() {
+  const work = workspace.snapshot()
+  if (!work || downloading.value) return
+  downloading.value = true
+  workFileError.value = ''
+  try {
+    await saveWorkFile(work)
+  } catch {
+    workFileError.value = '无法保存作品，请检查原图是否可读和浏览器下载设置。'
   } finally {
-    exporting.value = false
+    downloading.value = false
   }
 }
 
@@ -90,6 +112,7 @@ async function chooseFile() {
     const file = await pickImage()
     if (file) {
       pickerError.value = ''
+      workFileError.value = ''
       const firstImport = !source.value
       await workspace.importFile(file)
       if (firstImport && source.value) {
@@ -113,6 +136,7 @@ function drop(event: DragEvent) {
   const file = event.dataTransfer?.files[0]
   if (file) {
     pickerError.value = ''
+    workFileError.value = ''
     void workspace.importFile(file)
   }
 }
@@ -136,9 +160,20 @@ onUnmounted(() => {
       <div class="brand">
         <img class="brand-symbol" src="/beads.svg" alt="" width="36" height="36" />
         <span>拼豆工坊</span>
+        <span class="local-status" :class="{ failed: pattern && workspace.storageError }"
+          title="当前图纸仅自动保存在此浏览器中" role="status"><i aria-hidden="true"></i>{{ saveStatus }}</span>
       </div>
-      <span class="local-status"><i aria-hidden="true"></i>本地模式</span>
+      <div class="work-actions" role="group" aria-label="作品文件">
+        <button type="button" class="view-button" @click="openWork">
+          <WorkbenchIcon name="folder" :size="17" />打开作品
+        </button>
+        <button v-if="pattern" type="button" class="view-button" :disabled="downloading || busy"
+          title="下载已确认的图纸、色卡和原图" @click="downloadWork">
+          <WorkbenchIcon name="save" :size="17" />{{ downloading ? '保存中…' : '保存作品' }}
+        </button>
+      </div>
     </div>
+    <p v-if="workFileError" class="error-note" role="alert"><WorkbenchIcon name="warning" :size="17" />{{ workFileError }}</p>
   </header>
 
   <main>
@@ -148,9 +183,8 @@ onUnmounted(() => {
         <p v-if="source && sheetSize">{{ sheetSize.width }} × {{ sheetSize.height }} 格 · 满幅约 {{ fullSizeCm(sheetSize.width, sheetSize.height, workspace.pitchMm) }}<span class="pitch-label">（{{ workspace.pitchEstimated ? '暂按 ' : '' }}{{ workspace.pitchMm }} mm/格{{ workspace.pitchEstimated ? '估算' : '' }}）</span></p>
         <p v-else>导入本机图片，选择手头的色卡，制作拼豆图纸。</p>
       </div>
-      <button v-if="pattern" type="button" class="primary-button action-button" :disabled="busy || exporting" @click="exportSheet">
-        <WorkbenchIcon name="export" :size="17" />{{ exporting ? '正在导出…' : '导出图纸' }}
-      </button>
+      <ExportDialog v-if="pattern && materials" :disabled="busy" :pending="workspace.reviewNeeded"
+        :source-name="workspace.sourceName" :sheet="{ pattern, usage: materials, pitchMm: workspace.pitchMm, majorGridLines }" />
       <button v-else-if="source" type="button" class="primary-button action-button"
         :disabled="busy || converting || maxColors === null" @click="workspace.generate">
         <WorkbenchIcon name="grid" :size="17" />{{ converting ? '正在生成…' : '生成图纸' }}
@@ -198,7 +232,7 @@ onUnmounted(() => {
           <footer class="canvas-footer">
             <span class="canvas-status" role="status"><i :class="{ loaded: source }" aria-hidden="true"></i>{{ canvasStatus }}</span>
             <div v-if="source" class="view-controls">
-              <label v-if="viewingGrid" class="view-button grid-guide-switch" title="同时应用于预览和导出的 PNG 图纸">
+              <label v-if="viewingGrid" class="view-button grid-guide-switch" title="同时应用于预览和导出的 PNG、PDF 图纸">
                 <input v-model="majorGridLines" type="checkbox" />每 5 格加粗网格线
               </label>
               <button v-if="pattern" type="button" class="view-button" @click="togglePreview">
@@ -218,7 +252,7 @@ onUnmounted(() => {
         </section>
         <section v-if="workspace.reviewNeeded" class="info-panel candidate-panel" aria-label="确认重新转换">
           <h2>保留手工修改</h2>
-          <p>画布、用量和导出沿用当前图纸。应用新图纸会替换手工修改。</p>
+          <p>画布、用量、保存和导出沿用当前图纸。应用新图纸会替换手工修改。</p>
           <details v-if="workspace.candidatePattern" open>
             <summary>预览新图纸 · {{ workspace.candidatePattern.width }} × {{ workspace.candidatePattern.height }} 格</summary>
             <PatternCanvas :pattern="workspace.candidatePattern" :show-codes="false" :major-grid-lines="majorGridLines" />

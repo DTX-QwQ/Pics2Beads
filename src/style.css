@@ -36,6 +36,16 @@ button svg, h2 svg, .privacy svg, .error-note svg { flex: none; }
   color: #426454; background: #f3f9f5; font-size: 12px; font-weight: 550;
 }
 .local-status i, .canvas-status i { width: 6px; height: 6px; border-radius: 50%; background: #4e9871; }
+.local-status.failed { color: #88332c; background: #fff2ee; border-color: #efd6d1; }
+.local-status.failed i { background: currentColor; }
+.work-actions { display: flex; gap: 4px; }
+.work-actions .view-button {
+  min-height: 40px; gap: 6px; padding-inline: 12px; border-radius: 10px;
+  font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap;
+}
+.work-actions svg { color: var(--accent); }
+.work-actions button:disabled { opacity: .55; cursor: default; }
+.app-bar .error-note { justify-content: center; }
 main { padding-top: clamp(28px, 4.5vh, 50px); padding-bottom: 40px; }
 .page-heading { margin-bottom: clamp(22px, 3.4vh, 36px); }
 h1 { color: #272635; font-size: clamp(30px, 3vw, 43px); line-height: 1.3; letter-spacing: -.055em; font-weight: 750; }
@@ -378,6 +388,10 @@ h2 svg { color: #635c77; }
   .icon-button { min-width: 38px; }
 }
 @media (max-width: 600px) {
+  .brand { display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; font-size: 15px; }
+  .brand-symbol { grid-row: span 2; }
+  .brand .local-status { background: none; border: 0; padding: 0; gap: 5px; font-size: 11px; letter-spacing: 0; }
+  .work-actions .view-button { gap: 4px; font-size: 13px; padding-inline: 6px; }
   .editor-toolbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 5px 6px; padding: 7px 10px; }
   .tool-strip { grid-column: 1 / -1; }
   .tool-button { flex: 1; padding-inline: 4px; }
@@ -387,8 +401,13 @@ h2 svg { color: #635c77; }
   .editor-navigation { gap: 2px 6px; padding-inline: 10px; }
 }
 @media (max-width: 380px) {
+  .work-actions svg { display: none; }
   .tool-button { flex-direction: column; gap: 1px; }
   .brush-ink .color-select-label { display: none; }
+}
+@media (max-width: 310px) {
+  .brand { grid-template-columns: 1fr; }
+  .brand-symbol { display: none; }
 }
 @media (forced-colors: active) {
   .option-switches input { appearance: auto; }

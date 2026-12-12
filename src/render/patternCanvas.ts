@@ -4,7 +4,7 @@ export { defaultPitchMm, fullSizeCm } from '../models/dimensions'
 export const cellSize = 32
 export const canvasFont = '"Bead Chart Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
 
-function labelColor(hex: string): string {
+export function labelColor(hex: string): string {
   const [r, g, b] = [1, 3, 5].map(offset => {
     const channel = parseInt(hex.slice(offset, offset + 2), 16) / 255
     return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4

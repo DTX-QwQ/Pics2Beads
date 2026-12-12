@@ -4,7 +4,8 @@ import { defaultPitchMm, scaledGrid, type Grid } from '../models/dimensions'
 import { applyPatternEdit, materialDeltaText, planColorReplacement, planStroke, type EditorTool, type PatternEdit } from '../models/editing'
 import { countMaterials, createPattern, defaultSettings, type ConversionSettings, type Pattern } from '../models/pattern'
 import { decodeImage, type SourceImage } from '../platform/browser'
-import { fullCrop, loadCurrentWork, saveCurrentWork, validCrop } from '../platform/currentWork'
+import { fullCrop, loadWork, saveCurrentWork, validCrop } from '../platform/currentWork'
+import type { SavedWork } from '../platform/workFile'
 import { ConversionClient } from '../workers/client'
 import type { CropRegion } from '../workers/messages'
 import { usePalettesStore } from './palettes'
@@ -21,6 +22,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const busy = ref(false)
   const error = ref('')
   const storageError = ref('')
+  const saving = ref(false)
   let lastRequest = 0
   let saveId = 0
 
@@ -89,23 +91,34 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   let replacing = false
   let strokeBase: Pattern | null = null
 
-  async function persist() {
-    const id = ++saveId
+  // Both save destinations use the confirmed sheet, even while a different
+  // source, crop or palette is being previewed.
+  function snapshot(): SavedWork | null {
     const revision = current.value
-    if (!revision) return
-    try {
-      await saveCurrentWork({
-        schemaVersion: 1, source: revision.source.file, pattern: revision.pattern, crop: revision.crop,
-        aspectLocked: revision.aspectLocked, pitchMm: pitchEstimated.value ? undefined : pitchMm.value,
-        edited: edited.value,
-      })
-      if (id === saveId) storageError.value = ''
-    } catch {
-      if (id === saveId) storageError.value = '当前作品未能保存到此浏览器，可先导出图纸。'
+    if (!revision) return null
+    return {
+      schemaVersion: 1, source: revision.source.file, pattern: revision.pattern, crop: revision.crop,
+      aspectLocked: revision.aspectLocked, pitchMm: pitchEstimated.value ? undefined : pitchMm.value,
+      edited: edited.value,
     }
   }
 
-  function accept(revision: Revision) {
+  async function persist() {
+    const work = snapshot()
+    if (!work) return
+    const id = ++saveId
+    saving.value = true
+    try {
+      await saveCurrentWork(work, () => id === saveId)
+      if (id === saveId) storageError.value = ''
+    } catch {
+      if (id === saveId) storageError.value = '自动保存失败，请点击「保存作品」下载本地副本。'
+    } finally {
+      if (id === saveId) saving.value = false
+    }
+  }
+
+  function replaceCurrent(revision: Revision, modified: boolean) {
     const oldCard = pattern.value?.palette
     const nextCard = revision.pattern.palette
     const oldCode = oldCard?.id === nextCard.id ? oldCard.colors[brushIndex.value - 1]?.code : undefined
@@ -121,8 +134,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     colorConflict.value = null
     candidate.value = null
     reviewNeeded.value = false
-    edited.value = false
+    edited.value = modified
     if (previous && previous !== source.value) URL.revokeObjectURL(previous.previewUrl)
+  }
+
+  function accept(revision: Revision) {
+    replaceCurrent(revision, false)
     void persist()
   }
 
@@ -365,25 +382,42 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     void requestConversion()
   }
 
-  async function restore() {
-    const request = lastRequest
+  async function restore(file?: File) {
+    const request = ++lastRequest
     const palette = palettes.current
+    if (file) {
+      busy.value = true
+      error.value = ''
+    }
     try {
-      const saved = await loadCurrentWork()
+      const saved = await loadWork(file)
       if (!saved) return
-      if (request !== lastRequest || source.value || palettes.current !== palette) {
+      if (request !== lastRequest || palettes.current !== palette || (!file && source.value)) {
         URL.revokeObjectURL(saved.source.previewUrl)
         return
       }
-      restoreInputs(saved)
-      pitchMm.value = saved.pitchMm
-      pitchEstimated.value = saved.pitchEstimated
-      current.value = saved
-      edited.value = saved.edited
-      brushIndex.value = saved.pattern.matrix.find(index => index > 0) ?? 1
+
+      // Invalidate pending conversions only after the entire work has passed validation.
+      ++taskId
+      ++workVersion
+      converting.value = false
+      convertError.value = ''
+      storageError.value = ''
+      const previous = source.value
+      const { edited: modified, pitchMm: pitch, pitchEstimated: estimated, ...revision } = saved
+      restoreInputs(revision)
+      pitchMm.value = pitch
+      pitchEstimated.value = estimated
+      if (previous && previous !== current.value?.source) URL.revokeObjectURL(previous.previewUrl)
+      replaceCurrent(revision, modified)
       hasGenerated.value = true
-    } catch {
-      if (request === lastRequest && !source.value) storageError.value = '未能恢复上次的本地作品，可重新导入原图。'
+      if (file) void persist()
+    } catch (cause) {
+      if (request !== lastRequest) return
+      if (file) throw cause
+      if (!source.value) storageError.value = '未能恢复上次的本地作品，请打开作品文件或重新导入原图。'
+    } finally {
+      if (file && request === lastRequest) busy.value = false
     }
   }
 
@@ -430,7 +464,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   })
 
   return {
-    source, busy, error, storageError, importFile, restore, mode, mergeRadius, protectLines, edgeEnhancement, maxColors,
+    source, busy, error, storageError, saving, importFile, restore, snapshot, mode, mergeRadius, protectLines, edgeEnhancement, maxColors,
     dither, cleanup, fixSpurs, gridSize, setGrid, aspectLocked, lockAspect, crop, setCrop, pitchMm, pitchEstimated, setPitch,
     pattern, materials, hasGenerated, converting, convertError, generate, sourceName,
     candidatePattern, edited, reviewNeeded, keepCurrent, acceptCandidate, applyEditedMatrix,

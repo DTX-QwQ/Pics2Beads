@@ -128,7 +128,8 @@ export function createPattern(input: {
   const palette = validatePalette(input.palette)
   const matrix = Array.from(input.matrix, (value, i) => {
     if (!Number.isInteger(value) || value < 0 || value > palette.colors.length) {
-      throw new Error(`matrix[${i}] 应为 0 到 ${palette.colors.length} 之间的整数。`)
+      const position = `第 ${Math.floor(i / width) + 1} 行第 ${i % width + 1} 列`
+      throw new Error(`${position}的色卡索引无效，matrix[${i}] 应为 0 到 ${palette.colors.length} 之间的整数。`)
     }
     return value
   })

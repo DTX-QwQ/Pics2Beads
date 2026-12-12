@@ -13,9 +13,15 @@ const axes = { width: '宽', height: '高' } as const
 const draft = ref<{ axis: keyof Grid; text: string } | null>(null)
 const dimensionError = ref('')
 const referenceGrids = [[16, 16], [29, 29], [52, 39], [52, 52], [104, 104]] as const
-const selectedPitch = ref(String(workspace.pitchMm))
-if (![2.6, 5].includes(workspace.pitchMm)) selectedPitch.value = 'custom'
+const selectedPitch = ref('')
 const pitchError = ref('')
+watch(() => workspace.source, () => {
+  selectedPitch.value = workspace.pitchEstimated ? 'estimated'
+    : [2.6, 5].includes(workspace.pitchMm) ? String(workspace.pitchMm) : 'custom'
+  pitchError.value = ''
+  draft.value = null
+  dimensionError.value = ''
+}, { immediate: true })
 const cropFields = { x: '左起点', y: '上起点', width: '宽', height: '高' } as const
 const cropDraft = ref<CropRegion>({ x: 0, y: 0, width: 1, height: 1 })
 const cropError = ref('')
@@ -132,6 +138,7 @@ function applyCrop() {
         <div class="setting-field">
           <label for="pitch-preset">每格间距</label>
           <select id="pitch-preset" v-model="selectedPitch" @change="changePitchPreset">
+            <option v-if="workspace.pitchEstimated" value="estimated" disabled>暂按 2.6 mm/格估算</option>
             <option value="2.6">2.6 mm</option><option value="5">5 mm</option><option value="custom">自定义</option>
           </select>
         </div>

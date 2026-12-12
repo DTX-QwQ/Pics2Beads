@@ -1,6 +1,6 @@
 <script setup lang="ts">
 type Icon = 'image' | 'import' | 'replace' | 'file' | 'info' | 'shield' | 'frame' | 'warning' | 'drop' | 'palette' | 'grid' | 'export' | 'settings' | 'list'
-  | 'pointer' | 'brush' | 'eraser' | 'picker' | 'pan' | 'undo' | 'redo' | 'minus' | 'plus'
+  | 'pointer' | 'brush' | 'eraser' | 'picker' | 'pan' | 'undo' | 'redo' | 'minus' | 'plus' | 'folder' | 'save'
 defineProps<{ name: Icon; size?: number }>()
 </script>
 
@@ -12,6 +12,8 @@ defineProps<{ name: Icon; size?: number }>()
       <circle cx="8.3" cy="9" r="1.3" /><path d="m4 16 4.5-4 3.2 2.7 3.8-4.3L21 16" />
     </g>
     <g v-else-if="name === 'import'"><path d="M12 15V3.5m-4 4 4-4 4 4M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" /></g>
+    <g v-else-if="name === 'folder'"><path d="M3 17V6a2 2 0 0 1 2-2h4l2.5 3H18a2 2 0 0 1 2 2v1M3 17l2-6a1.5 1.5 0 0 1 1.5-1H22l-2.5 8a2 2 0 0 1-2 1.5H5A2 2 0 0 1 3 17Z" /></g>
+    <g v-else-if="name === 'save'"><path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 3v6h7V3M7 21v-8h10v8" /></g>
     <g v-else-if="name === 'export'"><path d="M12 3.5v12m-4-4 4 4 4-4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></g>
     <g v-else-if="name === 'grid'"><rect x="3.5" y="3.5" width="17" height="17" rx="2" /><path d="M9 4v16m6-16v16M4 9h16M4 15h16" /></g>
     <g v-else-if="name === 'settings'"><path d="M4 7h5m5 0h6M4 17h9m5 0h2" /><circle cx="11.5" cy="7" r="2.5" /><circle cx="15.5" cy="17" r="2.5" /></g>

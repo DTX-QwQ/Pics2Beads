@@ -9,10 +9,11 @@
     "dev": "pnpm run wasm:build && vite",
     "build": "pnpm run wasm:build && pnpm run typecheck && vite build",
     "typecheck": "vue-tsc --noEmit",
-    "test:model": "node --test tests/pattern.test.mjs",
+    "test:model": "node --test tests/pattern.test.mjs tests/work.test.mjs tests/export.test.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
+    "jspdf": "^4.2.1",
     "pinia": "^3.0.0",
     "vue": "^3.5.0"
   },
