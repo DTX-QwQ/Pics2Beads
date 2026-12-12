@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import type { EditorTool } from '../models/editing'
-import { anchoredView, cellAt, fitGrid, gridPoint, traceCells, type GridView, type Point } from '../models/gridViewport'
+import { anchoredView, cellAt, fitGrid, gridPoint, lassoCells, traceCells, type GridView, type Point } from '../models/gridViewport'
 import type { Pattern } from '../models/pattern'
 import { cellSize, paintGrid } from '../render/patternCanvas'
 import { useWorkspaceStore } from '../stores/workspace'
@@ -10,17 +10,21 @@ import EditorToolbar from './EditorToolbar.vue'
 import WorkbenchIcon from './WorkbenchIcon.vue'
 
 const props = defineProps<{ pattern: Pattern; majorGridLines: boolean }>()
+const emit = defineEmits<{ inspectMaterial: [index: number] }>()
 const workspace = useWorkspaceStore()
 const canvas = ref<HTMLCanvasElement>()
 const viewport = shallowRef({ width: 0, height: 0 })
 const view = shallowRef<GridView>({ left: 0, top: 0, cell: cellSize })
 const cursor = shallowRef<Point | null>(null)
+const lassoCount = ref<number | null>(null)
 const error = ref('')
 const minCell = computed(() => Math.min(4, fitGrid(props.pattern, viewport.value).cell))
 const maxCell = 128
 const pointerPositions = new Map<number, Point>()
+type Lasso = { kind: 'lasso'; points: Point[]; base: Pattern; color: number; positions?: Set<number> }
 type Gesture =
   | { kind: 'stroke'; last: Point; base: Pattern; color: number; positions: Set<number> }
+  | Lasso
   | { kind: 'pick' }
   | { kind: 'pan'; start: Point; view: GridView }
   | { kind: 'pinch'; start: Point; distance: number; view: GridView }
@@ -31,14 +35,22 @@ let frame = 0
 let mounted = false
 
 const readout = computed(() => {
+  if (lassoCount.value !== null) {
+    return `已圈选 ${lassoCount.value} 格 · 松手${workspace.tool === 'eraser' ? '擦除' : '填充'}`
+  }
   const point = cursor.value
   if (!point) return ''
   const index = props.pattern.matrix[point.y * props.pattern.width + point.x]
   return `第 ${point.x + 1} 列 · 第 ${point.y + 1} 行 · ${index ? props.pattern.palette.colors[index - 1].code : '空格'}`
 })
-const touchHint = computed(() => ({
-  brush: '单指绘制', eraser: '单指擦除', picker: '轻点取色', pan: '单指平移',
-})[workspace.tool] + ' · 双指缩放')
+const lassoMode = computed(() => workspace.strokeMode === 'lasso' && (workspace.tool === 'brush' || workspace.tool === 'eraser'))
+const toolHint = computed(() => {
+  if (lassoMode.value) return workspace.tool === 'eraser' ? '圈出范围，松手擦除' : '圈出范围，松手填充'
+  return workspace.tool === 'pointer' ? '点选格子高亮色号' : ''
+})
+const touchHint = computed(() => toolHint.value || ({
+  pointer: '', brush: '单指绘制', eraser: '单指擦除', picker: '轻点取色', pan: '单指平移',
+})[workspace.tool])
 
 function fit() {
   fitting = true
@@ -76,6 +88,28 @@ function scheduleDraw() {
   if (mounted && !frame) frame = requestAnimationFrame(draw)
 }
 
+// Rasterize once per frame. A final pointer sample can arrive before the next draw.
+function selectedCells(lasso: Lasso) {
+  return lasso.positions ??= lassoCells(lasso.points, lasso.base)
+}
+
+function drawLasso(ctx: CanvasRenderingContext2D, lasso: Lasso, cell: number) {
+  const positions = selectedCells(lasso)
+  lassoCount.value = positions.size
+  const rim = Math.min(2, cell * 0.1)
+  ctx.save()
+  const tint = lasso.color === 0 ? '#ed4054' : '#6345e5'
+  ctx.fillStyle = tint + (cell >= 24 ? '50' : 'a6')
+  ctx.lineWidth = rim
+  ctx.strokeStyle = '#ffffffcc'
+  for (const position of positions) {
+    const x = (position % lasso.base.width) * cell, y = Math.floor(position / lasso.base.width) * cell
+    ctx.fillRect(x, y, cell, cell)
+    if (cell >= 3) ctx.strokeRect(x + rim, y + rim, cell - 2 * rim, cell - 2 * rim)
+  }
+  ctx.restore()
+}
+
 function draw() {
   frame = 0
   const el = canvas.value
@@ -97,9 +131,11 @@ function draw() {
     x1: Math.min(props.pattern.width, Math.ceil((width - left) / cell)),
     y1: Math.min(props.pattern.height, Math.ceil((height - top) / cell)),
   }, gesture?.kind === 'stroke' ? gesture : undefined,
-  workspace.highlightIndex ? { index: workspace.highlightIndex, cellPixels: cell } : undefined)
+  gesture?.kind !== 'lasso' && workspace.highlightIndex ? { index: workspace.highlightIndex, cellPixels: cell } : undefined)
   ctx.restore()
-  if (cursor.value && cell >= 5 && workspace.tool !== 'pan') {
+  if (gesture?.kind === 'lasso') {
+    drawLasso(ctx, gesture, cell)
+  } else if (cursor.value && cell >= 5 && workspace.tool !== 'pan') {
     const x = cursor.value.x * cell, y = cursor.value.y * cell
     ctx.lineWidth = 2
     ctx.strokeStyle = '#fff'
@@ -117,7 +153,8 @@ function localPoint(event: MouseEvent): Point {
 
 function pick(point: Point) {
   const index = props.pattern.matrix[point.y * props.pattern.width + point.x]
-  if (index) workspace.selectInk(index)
+  if (workspace.tool === 'pointer') emit('inspectMaterial', index)
+  else if (index) workspace.selectInk(index)
   else workspace.tool = 'eraser'
 }
 
@@ -129,7 +166,8 @@ function fingerPair() {
 function discardGesture() {
   const previous = gesture
   gesture = null
-  if (previous?.kind === 'stroke') workspace.cancelStroke(previous.base)
+  lassoCount.value = null
+  if (previous?.kind === 'stroke' || previous?.kind === 'lasso') workspace.cancelStroke(previous.base)
   scheduleDraw()
 }
 
@@ -160,13 +198,17 @@ function down(event: PointerEvent) {
   }
   const grid = gridPoint(view.value, point)
   cursor.value = cellAt(grid, props.pattern)
-  if (!cursor.value) return
-  if (workspace.tool === 'picker') { gesture = { kind: 'pick' }; return }
+  if (!cursor.value && !lassoMode.value) return
+  if (workspace.tool === 'picker' || workspace.tool === 'pointer') { gesture = { kind: 'pick' }; return }
   const base = workspace.beginStroke()
   if (!base) return
-  const positions = new Set<number>()
-  traceCells(grid, grid, base, positions)
-  gesture = { kind: 'stroke', base, positions, last: grid, color: workspace.tool === 'eraser' ? 0 : workspace.brushIndex }
+  const color = workspace.tool === 'eraser' ? 0 : workspace.brushIndex
+  if (lassoMode.value) gesture = { kind: 'lasso', base, color, points: [grid] }
+  else {
+    const positions = new Set<number>()
+    traceCells(grid, grid, base, positions)
+    gesture = { kind: 'stroke', base, positions, last: grid, color }
+  }
   scheduleDraw()
 }
 
@@ -186,14 +228,21 @@ function move(event: PointerEvent) {
     moveView(anchoredView(gesture.view, gesture.start, point, gesture.view.cell))
   } else {
     cursor.value = cellAt(grid, props.pattern)
-    if (gesture?.kind === 'stroke') {
-      for (const sample of event.getCoalescedEvents?.() ?? []) {
-        const next = gridPoint(view.value, localPoint(sample))
-        traceCells(gesture.last, next, gesture.base, gesture.positions)
-        gesture.last = next
+    if (gesture?.kind === 'stroke' || gesture?.kind === 'lasso') {
+      const samples = (event.getCoalescedEvents?.() ?? []).map(sample => gridPoint(view.value, localPoint(sample)))
+      samples.push(grid)
+      for (const next of samples) {
+        if (gesture.kind === 'lasso') {
+          const last = gesture.points[gesture.points.length - 1]
+          if (next.x !== last.x || next.y !== last.y) {
+            gesture.points.push(next)
+            gesture.positions = undefined
+          }
+        } else {
+          traceCells(gesture.last, next, gesture.base, gesture.positions)
+          gesture.last = next
+        }
       }
-      traceCells(gesture.last, grid, gesture.base, gesture.positions)
-      gesture.last = grid
       scheduleDraw()
     }
   }
@@ -204,10 +253,15 @@ function up(event: PointerEvent, cancelled = false) {
   if (!cancelled) move(event)
   const finished = gesture
   gesture = null
+  lassoCount.value = null
   pointerPositions.delete(event.pointerId)
-  if (finished?.kind === 'stroke') {
+  if (finished?.kind === 'stroke' || finished?.kind === 'lasso') {
     if (cancelled) workspace.cancelStroke(finished.base)
-    else workspace.finishStroke(finished.base, finished.positions, finished.color)
+    else {
+      const cells = finished.kind === 'lasso' ? selectedCells(finished) : finished.positions
+      if (cells.size) workspace.finishStroke(finished.base, cells, finished.color)
+      else workspace.cancelStroke(finished.base)
+    }
   } else if (!cancelled && finished?.kind === 'pick' && cursor.value) pick(cursor.value)
   if (pointerPositions.size) startNavigation()
   if (event.pointerType === 'touch') cursor.value = null
@@ -223,6 +277,11 @@ function wheel(event: WheelEvent) {
 }
 
 function keydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && gesture?.kind === 'lasso') {
+    event.preventDefault()
+    discardGesture()
+    return
+  }
   const target = event.target as HTMLElement | null
   if (event.defaultPrevented || event.isComposing || event.altKey || workspace.colorConflict || pointerPositions.size
     || target?.isContentEditable || target?.closest('input, select, textarea, dialog')) return
@@ -234,7 +293,7 @@ function keydown(event: KeyboardEvent) {
     else workspace.undo()
     return
   }
-  const keys: Record<string, EditorTool> = { b: 'brush', e: 'eraser', i: 'picker', h: 'pan' }
+  const keys: Record<string, EditorTool> = { v: 'pointer', b: 'brush', e: 'eraser', i: 'picker', h: 'pan' }
   if (keys[key]) { workspace.tool = keys[key]; return }
   if (target !== canvas.value) return
   if (key === '+' || key === '=' || key === '-') {
@@ -246,7 +305,7 @@ function keydown(event: KeyboardEvent) {
   if (key === 'enter' || key === ' ') {
     event.preventDefault()
     cursor.value = point
-    if (workspace.tool === 'picker') pick(point)
+    if (workspace.tool === 'picker' || workspace.tool === 'pointer') pick(point)
     else if (workspace.tool !== 'pan') {
       const base = workspace.beginStroke()
       if (base) workspace.finishStroke(base, new Set([point.y * base.width + point.x]), workspace.tool === 'eraser' ? 0 : workspace.brushIndex)
@@ -274,10 +333,10 @@ watch([() => props.pattern.width, () => props.pattern.height], () => {
   if (gesture?.kind === 'pinch' || gesture?.kind === 'pan') startNavigation()
 })
 watch(() => props.pattern, () => {
-  if (gesture?.kind === 'stroke') discardGesture()
+  if (gesture?.kind === 'stroke' || gesture?.kind === 'lasso' || gesture?.kind === 'pick') discardGesture()
   scheduleDraw()
 }, { flush: 'sync' })
-watch(() => workspace.tool, discardGesture, { flush: 'sync' })
+watch([() => workspace.tool, () => workspace.strokeMode], discardGesture, { flush: 'sync' })
 watch([view, cursor, () => props.majorGridLines, () => workspace.highlightIndex], scheduleDraw)
 onMounted(() => {
   mounted = true
@@ -313,7 +372,7 @@ onUnmounted(() => {
     <div class="editor-readouts">
       <span class="cell-readout" :title="readout || undefined">
         <template v-if="readout">{{ readout }}</template>
-        <template v-else><span class="pointer-copy">滚轮缩放</span><span class="touch-copy">{{ touchHint }}</span></template>
+        <template v-else><span class="pointer-copy">{{ toolHint || '滚轮缩放' }}</span><span class="touch-copy">{{ touchHint }} · 双指缩放</span></template>
       </span>
       <output class="edit-feedback" aria-label="本次用量变化" :title="workspace.editFeedback">{{ workspace.editFeedback }}</output>
     </div>
@@ -324,7 +383,7 @@ onUnmounted(() => {
       <button class="icon-button fit-button" type="button" aria-label="适应画布" title="适应画布" @click="fit"><WorkbenchIcon name="frame" :size="16" /></button>
     </div>
   </div>
-  <span id="grid-keyboard" class="sr-only">方向键选格，回车应用当前工具。B 画笔，E 橡皮，I 取色，H 平移。</span>
+  <span id="grid-keyboard" class="sr-only">方向键选格，回车在当前格应用工具。V 指针，B 画笔，E 橡皮，I 取色，H 平移。Esc 取消圈选。</span>
   <p v-if="error" class="error-note" role="alert">{{ error }}</p>
   <ColorLimitDialog v-if="workspace.colorConflict" />
 </template>

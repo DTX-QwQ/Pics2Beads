@@ -19,6 +19,7 @@ const { source, busy, error, pattern, gridSize, materials, converting, convertEr
 const dragDepth = ref(0)
 const actualSize = ref(false)
 const editor = ref<InstanceType<typeof PatternEditor>>()
+const materialList = ref<InstanceType<typeof MaterialList>>()
 const majorGridLines = ref(false)
 const viewOriginal = ref(false)
 const pickerError = ref('')
@@ -172,7 +173,8 @@ onUnmounted(() => {
           </header>
           <div class="canvas-area" @dragenter.prevent="enter"
             @dragover.prevent @dragleave.prevent="dragDepth = Math.max(0, dragDepth - 1)" @drop.prevent="drop">
-            <PatternEditor v-if="viewingGrid && pattern" ref="editor" :pattern="pattern" :major-grid-lines="majorGridLines" />
+            <PatternEditor v-if="viewingGrid && pattern" ref="editor" :pattern="pattern" :major-grid-lines="majorGridLines"
+              @inspect-material="materialList?.locate($event)" />
             <div v-else class="mat">
               <div class="ruler-origin" aria-hidden="true"><i></i></div>
               <div class="ruler ruler-top" aria-hidden="true"></div>
@@ -227,7 +229,7 @@ onUnmounted(() => {
               @click="workspace.acceptCandidate">应用新图纸</button>
           </div>
         </section>
-        <MaterialList v-if="materials && pattern" :pattern="pattern" :usage="materials" @toggle-material="toggleMaterial" />
+        <MaterialList v-if="materials && pattern" ref="materialList" :pattern="pattern" :usage="materials" @toggle-material="toggleMaterial" />
       </div>
 
       <aside class="inspector">

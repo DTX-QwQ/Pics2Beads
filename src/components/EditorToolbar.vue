@@ -6,7 +6,7 @@ import WorkbenchIcon from './WorkbenchIcon.vue'
 
 const workspace = useWorkspaceStore()
 const tools = [
-  ['brush', '画笔', 'B'], ['eraser', '橡皮', 'E'], ['picker', '取色', 'I'], ['pan', '平移', 'H'],
+  ['pointer', '指针', 'V'], ['brush', '画笔', 'B'], ['eraser', '橡皮', 'E'], ['picker', '取色', 'I'], ['pan', '平移', 'H'],
 ] as const satisfies readonly (readonly [EditorTool, string, string])[]
 </script>
 
@@ -18,6 +18,11 @@ const tools = [
         <WorkbenchIcon :name="id" :size="17" />{{ label }}
       </button>
     </div>
+    <select v-if="workspace.tool === 'brush' || workspace.tool === 'eraser'" v-model="workspace.strokeMode"
+      class="stroke-mode" aria-label="笔触模式">
+      <option value="freehand">自由笔触</option>
+      <option value="lasso">{{ workspace.tool === 'eraser' ? '圈选擦除' : '圈选填充' }}</option>
+    </select>
     <ColorSelect class="brush-ink" label="画笔色号" show-label filter-by-usage :options="workspace.colorOptions"
       :model-value="workspace.brushIndex" @preview="workspace.previewIndex = $event" @update:model-value="workspace.selectInk" />
     <div class="history-controls" role="group" aria-label="编辑历史">

@@ -17,6 +17,34 @@ export function cellAt(point: Point, grid: Grid): Point | null {
     ? { x: Math.floor(point.x), y: Math.floor(point.y) } : null
 }
 
+/** Rasterize the closed lasso at cell centers, using the even-odd rule for crossed loops. */
+export function lassoCells(points: readonly Point[], grid: Grid): Set<number> {
+  const positions = new Set<number>()
+  if (points.length < 3) return positions
+  const crossings = new Map<number, number[]>()
+  let previous = points[points.length - 1]
+  for (const point of points) {
+    const [low, high] = previous.y < point.y ? [previous, point] : [point, previous]
+    previous = point
+    // Half-open spans count a shared vertex once and skip horizontal edges.
+    const end = Math.min(grid.height, Math.ceil(high.y - 0.5))
+    for (let y = Math.max(0, Math.ceil(low.y - 0.5)); y < end; y++) {
+      const x = low.x + (y + 0.5 - low.y) * (high.x - low.x) / (high.y - low.y)
+      const row = crossings.get(y)
+      if (row) row.push(x)
+      else crossings.set(y, [x])
+    }
+  }
+  for (const [y, row] of crossings) {
+    row.sort((a, b) => a - b)
+    for (let i = 0; i + 1 < row.length; i += 2) {
+      const end = Math.min(grid.width, Math.ceil(row[i + 1] - 0.5))
+      for (let x = Math.max(0, Math.ceil(row[i] - 0.5)); x < end; x++) positions.add(y * grid.width + x)
+    }
+  }
+  return positions
+}
+
 /** Keep the grid point under the wheel or between the fingers attached to its screen anchor. */
 export function anchoredView(view: GridView, from: Point, to: Point, cell: number): GridView {
   const anchor = gridPoint(view, from)

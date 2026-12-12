@@ -4,7 +4,7 @@ import test from 'node:test'
 import { cellsToCm, cmToCells, fullSizeCm, occupiedGridSize, scaledGrid } from '../src/models/dimensions.ts'
 import { countMaterials, createPattern, defaultSettings, getCell, parsePaletteJson, validatePalette } from '../src/models/pattern.ts'
 import { applyPatternEdit, materialDeltaText, planColorReplacement, planStroke } from '../src/models/editing.ts'
-import { anchoredView, cellAt, fitGrid, gridPoint, traceCells } from '../src/models/gridViewport.ts'
+import { anchoredView, cellAt, fitGrid, gridPoint, lassoCells, traceCells } from '../src/models/gridViewport.ts'
 
 function fixture(name) {
   return readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8')
@@ -29,6 +29,18 @@ test('整图换色按色号替换所有匹配格，保留空格、同 HEX 的其
   assert.deepEqual(planColorReplacement(base, 1, 1).cells, [])
   assert.throws(() => planColorReplacement(base, 0, 2), RangeError)
   assert.throws(() => planColorReplacement(base, 1, 4), RangeError)
+})
+
+test('删除色号只清空该索引的格子，保留同色值的其他豆子并可整次撤销', () => {
+  const palette = { ...redBlue, colors: [...redBlue.colors, { code: 'R2', hex: '#FF0000' }] }
+  const base = createPattern({ width: 3, height: 2, palette, matrix: [1, 3, 0, 2, 1, 1] })
+  const edit = planColorReplacement(base, 1, 0)
+  const cleared = applyPatternEdit(base, edit)
+  assert.deepEqual(cleared.matrix, [0, 3, 0, 2, 0, 0])
+  assert.equal(cleared.palette, base.palette)
+  assert.equal(countMaterials(cleared).totalBeads, 2)
+  assert.deepEqual(applyPatternEdit(cleared, edit, true), base)
+  assert.throws(() => planColorReplacement(base, 1, -1), RangeError)
 })
 
 test('超限笔划与整图替换命中同一格时只记录一次', () => {
@@ -60,6 +72,29 @@ test('稀疏笔划补全经过的格子，越界、折返和对角过格点均�
   cells.clear()
   traceCells({ x: 2.5, y: 2.5 }, { x: -2.5, y: -2.5 }, grid, cells)
   assert.deepEqual([...cells], [10, 5, 0])
+})
+
+test('圈选按格心填充，自动闭合凹形并裁剪越界部分', () => {
+  const grid = { width: 4, height: 4 }
+  const loop = [[-2, -2], [3, -2], [3, 1], [1, 1], [1, 3], [-2, 3]].map(([x, y]) => ({ x, y }))
+  for (const points of [loop, [...loop].reverse()]) {
+    assert.deepEqual(lassoCells(points, grid), new Set([0, 1, 2, 4, 8]))
+  }
+  assert.equal(lassoCells(loop.slice(0, 1), grid).size, 0)
+  assert.equal(lassoCells([loop[0], loop[1], loop[0]], grid).size, 0)
+})
+
+test('自交圈选保留两个环，填充或擦除整圈只需一次撤销', () => {
+  const base = createPattern({ width: 5, height: 4, palette: redBlue, matrix: Array(20).fill(1) })
+  const loop = [[0, 0], [5, 4], [0, 4], [5, 0]].map(([x, y]) => ({ x, y }))
+  const positions = lassoCells(loop, base)
+  assert.deepEqual(positions, new Set([1, 2, 3, 7, 12, 16, 17, 18]))
+  for (const color of [2, 0]) {
+    const { edit } = planStroke(base, positions, color)
+    const result = applyPatternEdit(base, edit)
+    assert.equal(result.matrix.filter(index => index === color).length, 8)
+    assert.deepEqual(applyPatternEdit(result, edit, true), base)
+  }
 })
 
 test('整笔限色检查考虑原色消失，撤销和重做连同上限一起恢复', () => {

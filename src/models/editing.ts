@@ -1,6 +1,6 @@
 import type { ConversionSettings, Pattern } from './pattern'
 
-export type EditorTool = 'brush' | 'eraser' | 'picker' | 'pan'
+export type EditorTool = 'pointer' | 'brush' | 'eraser' | 'picker' | 'pan'
 type ColorLimit = ConversionSettings['maxColors']
 
 export interface CellChange {
@@ -32,9 +32,10 @@ export function planStroke(pattern: Pattern, positions: ReadonlySet<number>, col
   return { edit: { cells, beforeLimit: limit, afterLimit: limit }, requiredColors: used.size }
 }
 
-/** Replace one physical color throughout the sheet, optionally including the brush stroke that requested it. */
+/** Replace a color throughout the sheet. A target of zero leaves its cells empty. */
 export function planColorReplacement(pattern: Pattern, from: number, to: number, stroke?: PatternEdit): PatternEdit {
-  if (![from, to].every(index => Number.isInteger(index) && index >= 1 && index <= pattern.palette.colors.length)) {
+  const limit = pattern.palette.colors.length
+  if (!Number.isInteger(from) || from < 1 || from > limit || !Number.isInteger(to) || to < 0 || to > limit) {
     throw new RangeError('替换色号应来自当前图纸的色卡。')
   }
   // Cells already covered by the global replacement must only appear once in undo history.

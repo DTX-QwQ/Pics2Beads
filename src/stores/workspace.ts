@@ -54,6 +54,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     return pattern.value?.palette.colors.map((color, i) => used.get(i + 1) ?? { ...color, index: i + 1 }) ?? []
   })
   const tool = ref<EditorTool>('brush')
+  const strokeMode = ref<'freehand' | 'lasso'>('freehand')
   const brushIndex = ref(1)
   const selectedMaterialIndex = ref<number | null>(null)
   const previewIndex = ref<number | null>(null)
@@ -228,10 +229,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   function replaceMaterial(base: Pattern, from: number, to: number) {
     const used = materials.value?.materials
     if (base !== pattern.value || from === to || colorConflict.value || !used?.some(item => item.index === from)
-      || !Number.isInteger(to) || to < 1 || to > base.palette.colors.length) return 'unavailable'
+      || !Number.isInteger(to) || to < 0 || to > base.palette.colors.length) return 'unavailable'
     if (!commitEdit(planColorReplacement(base, from, to))) return 'unavailable'
-    selectInk(to)
-    selectedMaterialIndex.value = to
+    if (to > 0) {
+      selectInk(to)
+      selectedMaterialIndex.value = to
+    }
     return 'applied'
   }
 
@@ -431,7 +434,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     dither, cleanup, fixSpurs, gridSize, setGrid, aspectLocked, lockAspect, crop, setCrop, pitchMm, pitchEstimated, setPitch,
     pattern, materials, hasGenerated, converting, convertError, generate, sourceName,
     candidatePattern, edited, reviewNeeded, keepCurrent, acceptCandidate, applyEditedMatrix,
-    tool, brushIndex, selectInk, beginStroke, cancelStroke, finishStroke, canUndo, canRedo, undo, redo, editFeedback,
+    tool, strokeMode, brushIndex, selectInk, beginStroke, cancelStroke, finishStroke, canUndo, canRedo, undo, redo, editFeedback,
     colorOptions, selectedMaterialIndex, previewIndex, highlightIndex, replaceMaterial, colorConflict, resolveColorConflict,
   }
 })

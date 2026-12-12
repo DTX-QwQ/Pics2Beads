@@ -1,6 +1,6 @@
 <script setup lang="ts">
 type Icon = 'image' | 'import' | 'replace' | 'file' | 'info' | 'shield' | 'frame' | 'warning' | 'drop' | 'palette' | 'grid' | 'export' | 'settings' | 'list'
-  | 'brush' | 'eraser' | 'picker' | 'pan' | 'undo' | 'redo' | 'minus' | 'plus'
+  | 'pointer' | 'brush' | 'eraser' | 'picker' | 'pan' | 'undo' | 'redo' | 'minus' | 'plus'
 defineProps<{ name: Icon; size?: number }>()
 </script>
 
@@ -22,6 +22,7 @@ defineProps<{ name: Icon; size?: number }>()
     <g v-else-if="name === 'info'"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r=".8" fill="currentColor" stroke="none" /></g>
     <g v-else-if="name === 'shield'"><path d="m12 3 7.5 3v5c0 4.7-3.2 7.9-7.5 10-4.3-2.1-7.5-5.3-7.5-10V6Z" /><path d="m8.7 11.6 2.2 2.2 4.4-4.6" /></g>
     <g v-else-if="name === 'frame'"><path d="M3.5 9V4h5m7 0h5v5m0 6v5h-5m-7 0h-5v-5" /><path d="M9 12h6" /></g>
+    <path v-else-if="name === 'pointer'" d="m5 3 14 10-7 .9 3.5 6.1-3 1.5-3.4-6.2L5 20Z" />
     <g v-else-if="name === 'brush'"><path d="m4 15.5 11.7-11.7a2.1 2.1 0 0 1 3 0l1.5 1.5a2.1 2.1 0 0 1 0 3L8.5 20l-6 1.5zM14 5.5 18.5 10M4 15.5 8.5 20" /></g>
     <g v-else-if="name === 'eraser'"><path d="m3.6 13.7 9.6-9.6a2 2 0 0 1 2.8 0l4 4a2 2 0 0 1 0 2.8L11 20H8l-4.4-3.5a2 2 0 0 1 0-2.8ZM8 9.5l6.5 6.5M11 20h10" /></g>
     <g v-else-if="name === 'picker'"><path d="m13.7 6.8 3.2-3.2a2.5 2.5 0 0 1 3.5 3.5l-3.2 3.2M11.5 5.5l7 7M13 7l-9 9-.8 4.8L8 20l9-9" /></g>
