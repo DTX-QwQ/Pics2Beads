@@ -1,6 +1,7 @@
 <script setup lang="ts">
 type Icon = 'image' | 'import' | 'replace' | 'file' | 'info' | 'shield' | 'frame' | 'warning' | 'drop' | 'palette' | 'grid' | 'export' | 'settings' | 'list'
   | 'pointer' | 'brush' | 'eraser' | 'picker' | 'pan' | 'undo' | 'redo' | 'minus' | 'plus' | 'folder' | 'save'
+  | 'crop' | 'lock' | 'unlock' | 'close' | 'chevron' | 'ruler' | 'effects'
 defineProps<{ name: Icon; size?: number }>()
 </script>
 
@@ -33,6 +34,17 @@ defineProps<{ name: Icon; size?: number }>()
     <g v-else-if="name === 'redo'"><path d="m16 4 5 5-5 5m4-5H10a6 6 0 0 0 0 12" /></g>
     <g v-else-if="name === 'minus'"><path d="M5 12h14" /></g>
     <g v-else-if="name === 'plus'"><path d="M5 12h14m-7-7v14" /></g>
+    <path v-else-if="name === 'crop'" d="M6 2v14a2 2 0 0 0 2 2h14M2 6h2m5 0h7a2 2 0 0 1 2 2v7m0 5v2" />
+    <g v-else-if="name === 'lock' || name === 'unlock'">
+      <rect x="5" y="10" width="14" height="11" rx="3" /><path d="M12 14.5v2.2" />
+      <path :d="name === 'lock' ? 'M8 10V7a4 4 0 0 1 8 0v3' : 'M8 10V7a4 4 0 0 1 8 0'" />
+    </g>
+    <path v-else-if="name === 'close'" d="M6 6l12 12M18 6 6 18" />
+    <path v-else-if="name === 'chevron'" d="m6 9 6 6 6-6" />
+    <g v-else-if="name === 'ruler'" transform="rotate(-42 12 12)">
+      <rect x="2" y="7" width="20" height="10" rx="2" /><path d="M6 7v4m4-4v2.5M14 7v4m4-4v2.5" />
+    </g>
+    <path v-else-if="name === 'effects'" d="m10 4 2.3 6.7L19 13l-6.7 2.3L10 22l-2.3-6.7L1 13l6.7-2.3L10 4ZM19 2v6m-3-3h6" />
     <g v-else-if="name === 'warning'"><path d="m10.5 4.4-8 13.9A1.6 1.6 0 0 0 4 20.7h16a1.6 1.6 0 0 0 1.5-2.4l-8-13.9a1.7 1.7 0 0 0-3 0Z" /><path d="M12 9v4.4m0 3v.1" /></g>
     <g v-else><rect x="3" y="3" width="13" height="13" rx="2" stroke-dasharray="3 3" /><path d="m10 10 4 11 2.1-4.6L21 14Z" /></g>
   </svg>

@@ -1,12 +1,19 @@
 import type { Pattern } from './pattern'
 
 export type Grid = { width: number; height: number }
+export type SizeAnchor = keyof Grid | 'longEdge'
 export const defaultPitchMm = 2.6
 
-export function scaledGrid(crop: Grid, axis: keyof Grid, size: number): Grid {
+export function scaledGrid(crop: Grid, anchor: SizeAnchor, size: number): Grid {
+  const axis = anchor === 'longEdge' ? (crop.width >= crop.height ? 'width' : 'height') : anchor
   return axis === 'width'
     ? { width: size, height: Math.max(1, Math.round(size * crop.height / crop.width)) }
     : { width: Math.max(1, Math.round(size * crop.width / crop.height)), height: size }
+}
+
+/** A wasm32 Vec<u32> must fit in one allocation, limited to isize::MAX bytes. */
+export function fitsMatrix(grid: Grid): boolean {
+  return grid.width * grid.height * Uint32Array.BYTES_PER_ELEMENT <= 0x7fff_ffff
 }
 
 export function cmToCells(cm: number, pitchMm: number): number | null {

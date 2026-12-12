@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, shallowReactive, shallowRef, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { defaultPitchMm, scaledGrid, type Grid } from '../models/dimensions'
+import { defaultPitchMm, fitsMatrix, scaledGrid, type Grid, type SizeAnchor } from '../models/dimensions'
 import { applyPatternEdit, materialDeltaText, planColorReplacement, planStroke, type EditorTool, type PatternEdit } from '../models/editing'
 import { countMaterials, createPattern, defaultSettings, type ConversionSettings, type Pattern } from '../models/pattern'
 import { decodeImage, type SourceImage } from '../platform/browser'
@@ -15,6 +15,7 @@ interface Revision {
   pattern: Pattern
   crop: CropRegion
   aspectLocked: boolean
+  sizeAnchor?: SizeAnchor
 }
 
 export const useWorkspaceStore = defineStore('workspace', () => {
@@ -38,8 +39,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const crop = shallowRef<CropRegion | null>(null)
   const gridSize = shallowRef<Grid | null>(null)
   const aspectLocked = ref(true)
+  // Remember which dimension the user set for subsequent image replacements.
+  let sizeAnchor: SizeAnchor = 'width'
   const pitchMm = ref(defaultPitchMm)
   const pitchEstimated = ref(false)
+  const invalidSize = ref(false)
   const hasGenerated = ref(false)
   const converting = ref(false)
   const convertError = ref('')
@@ -51,6 +55,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const sourceName = computed(() => current.value?.source.file.name)
   const candidatePattern = computed(() => candidate.value?.pattern ?? null)
   const materials = computed(() => pattern.value ? countMaterials(pattern.value) : null)
+  const pendingUpdate = computed(() => !!pattern.value && (converting.value || !!convertError.value
+    || invalidSize.value || maxColors.value === null || reviewNeeded.value || !!candidate.value))
   const colorOptions = computed(() => {
     const used = new Map(materials.value?.materials.map(item => [item.index, item]))
     return pattern.value?.palette.colors.map((color, i) => used.get(i + 1) ?? { ...color, index: i + 1 }) ?? []
@@ -75,7 +81,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const grid = gridSize.value
     const region = crop.value
     const limit = maxColors.value
-    if (!image || !grid || !region || limit === null) return null
+    if (!image || !grid || !fitsMatrix(grid) || !region || limit === null) return null
     if (limit !== 'all' && (!Number.isSafeInteger(limit) || limit < 1)) return null
     const params: ConversionSettings = {
       mode: mode.value, mergeRadius: mergeRadius.value, protectLines: protectLines.value,
@@ -89,6 +95,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   let taskId = 0
   let workVersion = 0
   let replacing = false
+  let deferredConversion = false
   let strokeBase: Pattern | null = null
 
   // Both save destinations use the confirmed sheet, even while a different
@@ -144,11 +151,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   function acceptCandidate() {
-    if (candidate.value) accept(candidate.value)
+    if (candidate.value && !invalidSize.value) accept(candidate.value)
   }
 
   function restoreInputs(revision: Revision) {
     const { params, width, height } = revision.pattern
+    deferredConversion = false
     replacing = true
     try {
       mode.value = params.mode
@@ -163,6 +171,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       crop.value = revision.crop
       gridSize.value = { width, height }
       aspectLocked.value = revision.aspectLocked
+      sizeAnchor = revision.sizeAnchor ?? 'width'
       palettes.selectSnapshot(revision.pattern.palette)
     } finally {
       replacing = false
@@ -312,8 +321,9 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     reviewNeeded.value = edited.value && current.value !== null
     colorConflict.value = null
     convertError.value = ''
-    converting.value = hasGenerated.value && input !== null
-    if (!hasGenerated.value || !input) return
+    deferredConversion = invalidSize.value && hasGenerated.value && input !== null
+    converting.value = hasGenerated.value && input !== null && !invalidSize.value
+    if (!converting.value || !input) return
 
     const { params, ...base } = input
     const job = { ...base, ...params, taskId: id, workVersion }
@@ -324,11 +334,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
         width: job.width, height: job.height, palette: job.palette, matrix: result.matrix,
         params, sourceClusterCount: result.sourceClusterCount,
       })
-      const revision = { source: job.source, pattern: converted, crop: job.crop, aspectLocked: aspectLocked.value }
+      const revision = { source: job.source, pattern: converted, crop: job.crop, aspectLocked: aspectLocked.value, sizeAnchor }
       if (reviewNeeded.value || strokeBase || colorConflict.value) candidate.value = revision
       else accept(revision)
     } catch (cause) {
-      if (id === taskId) convertError.value = cause instanceof Error ? cause.message : '未能生成图纸，请重试。'
+      if (id === taskId) {
+        if (!current.value) hasGenerated.value = false
+        convertError.value = cause instanceof Error ? cause.message : '未能生成图纸，请重试。'
+      }
     } finally {
       if (id === taskId) converting.value = false
     }
@@ -340,9 +353,23 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     void requestConversion()
   }, { flush: 'sync' })
 
-  function setGrid(axis: keyof Grid, value: number) {
+  // Defer actual conversion changes while a field is incomplete. Correcting only
+  // the pitch must never trigger a fresh matrix or replace a hand-edited sheet.
+  watch(invalidSize, invalid => {
+    if (invalid && converting.value) {
+      ++taskId
+      converting.value = false
+      deferredConversion = true
+    } else if (!invalid && deferredConversion) {
+      void requestConversion()
+    }
+  }, { flush: 'sync' })
+
+  function setGrid(anchor: SizeAnchor, value: number) {
     if (!source.value || !crop.value || !gridSize.value || !Number.isSafeInteger(value) || value <= 0) return
-    gridSize.value = aspectLocked.value ? scaledGrid(crop.value, axis, value) : { ...gridSize.value, [axis]: value }
+    sizeAnchor = anchor
+    if (anchor === 'longEdge') aspectLocked.value = true
+    gridSize.value = aspectLocked.value ? scaledGrid(crop.value, anchor, value) : { ...gridSize.value, [anchor]: value }
   }
 
   function setCrop(region: CropRegion) {
@@ -350,8 +377,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     replacing = true
     crop.value = region
     if (aspectLocked.value) {
-      const axis = region.width >= region.height ? 'width' : 'height'
-      gridSize.value = scaledGrid(region, axis, Math.max(gridSize.value.width, gridSize.value.height))
+      setGrid('longEdge', Math.max(gridSize.value.width, gridSize.value.height))
     }
     replacing = false
     workVersion++
@@ -377,7 +403,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
 
   function generate() {
-    if (!inputs.value) return
+    if (!inputs.value || invalidSize.value || busy.value || converting.value || palettes.reading) return
     hasGenerated.value = true
     void requestConversion()
   }
@@ -438,8 +464,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       replacing = true
       source.value = next
       crop.value = region
-      aspectLocked.value = true
-      gridSize.value = scaledGrid(region, 'width', 65)
+      const grid = gridSize.value
+      if (!grid) gridSize.value = scaledGrid(region, 'width', 65)
+      else if (aspectLocked.value) {
+        setGrid(sizeAnchor, sizeAnchor === 'longEdge' ? Math.max(grid.width, grid.height) : grid[sizeAnchor])
+      }
       storageError.value = ''
       replacing = false
       workVersion++
@@ -466,7 +495,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   return {
     source, busy, error, storageError, saving, importFile, restore, snapshot, mode, mergeRadius, protectLines, edgeEnhancement, maxColors,
     dither, cleanup, fixSpurs, gridSize, setGrid, aspectLocked, lockAspect, crop, setCrop, pitchMm, pitchEstimated, setPitch,
-    pattern, materials, hasGenerated, converting, convertError, generate, sourceName,
+    pattern, materials, hasGenerated, converting, convertError, generate, sourceName, invalidSize, pendingUpdate,
     candidatePattern, edited, reviewNeeded, keepCurrent, acceptCandidate, applyEditedMatrix,
     tool, strokeMode, brushIndex, selectInk, beginStroke, cancelStroke, finishStroke, canUndo, canRedo, undo, redo, editFeedback,
     colorOptions, selectedMaterialIndex, previewIndex, highlightIndex, replaceMaterial, colorConflict, resolveColorConflict,

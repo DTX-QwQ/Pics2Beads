@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { cellsToCm, cmToCells, fullSizeCm, occupiedGridSize, scaledGrid } from '../src/models/dimensions.ts'
+import { cellsToCm, cmToCells, fitsMatrix, fullSizeCm, occupiedGridSize, scaledGrid } from '../src/models/dimensions.ts'
 import { countMaterials, createPattern, defaultSettings, getCell, parsePaletteJson, validatePalette } from '../src/models/pattern.ts'
 import { applyPatternEdit, materialDeltaText, planColorReplacement, planStroke } from '../src/models/editing.ts'
 import { anchoredView, cellAt, fitGrid, gridPoint, lassoCells, traceCells } from '../src/models/gridViewport.ts'
@@ -127,6 +127,19 @@ test('格距和厘米换算保留取整后的长宽及裁剪区方向', () => {
   assert.equal(cmToCells(Infinity, 2.6), null)
   assert.equal(fullSizeCm(52, 39), '13.52 × 10.14 cm')
   assert.equal(fullSizeCm(52, 39, 5), '26 × 19.5 cm')
+})
+
+test('长边预设跟随裁剪方向，按宽度输入时仍固定列数', () => {
+  const portrait = { width: 300, height: 400 }
+  assert.deepEqual(scaledGrid({ width: 400, height: 300 }, 'longEdge', 52), { width: 52, height: 39 })
+  assert.deepEqual(scaledGrid(portrait, 'longEdge', 52), { width: 39, height: 52 })
+  assert.deepEqual(scaledGrid(portrait, 'width', 52), { width: 52, height: 69 })
+})
+
+test('拒绝无法容纳在 wasm32 连续内存中的色号矩阵', () => {
+  assert.equal(fitsMatrix({ width: 104, height: 104 }), true)
+  assert.equal(fitsMatrix({ width: 32768, height: 16384 }), false)
+  assert.equal(fitsMatrix({ width: Number.MAX_SAFE_INTEGER, height: 1 }), false)
 })
 
 test('外围留白用含两端的非空格包围盒，中央空洞不缩短图案跨度', () => {
