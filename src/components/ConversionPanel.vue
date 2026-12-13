@@ -3,11 +3,13 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { defaultSettings } from '../models/pattern'
 import { useWorkspaceStore } from '../stores/workspace'
 import GeneratePanel from './GeneratePanel.vue'
+import GlassTrack from './GlassTrack.vue'
 import PalettePanel from './PalettePanel.vue'
 import SizePanel from './SizePanel.vue'
 import WorkbenchIcon from './WorkbenchIcon.vue'
 
 const workspace = useWorkspaceStore()
+const adjustingRadius = defineModel<boolean>('adjustingRadius', { required: true })
 const tabs = [{ id: 'common', label: '常用设置', icon: 'settings' }, { id: 'effects', label: '效果微调', icon: 'effects' }] as const
 type Tab = typeof tabs[number]['id']
 const active = ref<Tab>('common')
@@ -17,10 +19,16 @@ const issue = computed(() => sizes.value?.issue ?? (workspace.maxColors === null
   ? { id: 'custom-limit', message: '最多用色应为正整数' } : null))
 const modes = { classic: '面积均色', clusterOutline: '色块聚类 · 保留线条' } as const
 const presets = [4, 8, 16, 32, 64, 128]
+const radiusMin = 0.02
+const radiusMax = 0.12
+const radiusFill = computed(() => (workspace.mergeRadius - radiusMin) / (radiusMax - radiusMin) * 100 + '%')
 const initialLimit = workspace.maxColors
 const choice = ref(initialLimit === 'all' || presets.includes(Number(initialLimit)) ? String(initialLimit) : 'custom')
 const customLimit = ref(String(typeof initialLimit === 'number' ? initialLimit : defaultSettings.maxColors))
-const sourceClusterCount = computed(() => (workspace.reviewNeeded ? workspace.candidatePattern : workspace.pattern)?.sourceClusterCount)
+const sourceClusterCount = computed<number | undefined>(previous => {
+  if (workspace.reviewNeeded && workspace.converting) return previous
+  return (workspace.reviewNeeded ? workspace.candidatePattern : workspace.pattern)?.sourceClusterCount
+})
 watch(() => workspace.maxColors, value => {
   if (value === null || (choice.value === 'custom' && Number(customLimit.value) === value)) return
   choice.value = value === 'all' || presets.includes(value) ? String(value) : 'custom'
@@ -38,6 +46,17 @@ function updateLimit() {
 function editCustomLimit(event: Event) {
   customLimit.value = (event.target as HTMLInputElement).value
   updateLimit()
+}
+
+// Keep the original arrow-key increment. Shift + arrow uses the range's fine step.
+function stepRadius(event: KeyboardEvent) {
+  if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
+  const direction = ['ArrowRight', 'ArrowUp'].includes(event.key) ? 1
+    : ['ArrowLeft', 'ArrowDown'].includes(event.key) ? -1 : 0
+  if (!direction) return
+  event.preventDefault()
+  const next = workspace.mergeRadius + direction * 0.01
+  workspace.mergeRadius = Number(Math.max(radiusMin, Math.min(radiusMax, next)).toFixed(4))
 }
 
 function selectTab(id: Tab) {
@@ -65,13 +84,13 @@ async function locate(id: string) {
 <template>
   <aside class="inspector" :class="{ collapsed }" aria-label="转换设置">
     <header class="settings-header">
-      <div role="tablist" aria-label="设置分组" @keydown="tabKey">
+      <GlassTrack role="tablist" aria-label="设置分组" @keydown="tabKey">
         <button v-for="tab in tabs" :id="tab.id + '-tab'" :key="tab.id" type="button" role="tab"
           :aria-selected="active === tab.id" :tabindex="active === tab.id ? 0 : -1"
           :aria-controls="tab.id + '-pane'" @click="selectTab(tab.id)">
           <WorkbenchIcon :name="tab.icon" :size="17" />{{ tab.label }}
         </button>
-      </div>
+      </GlassTrack>
       <button type="button" class="icon-button collapse-button" :aria-expanded="!collapsed" aria-controls="settings"
         :aria-label="collapsed ? '展开设置' : '收起设置'" @click="collapsed = !collapsed">
         <WorkbenchIcon name="chevron" :size="18" />
@@ -112,13 +131,16 @@ async function locate(id: string) {
           <h2>色块与线条</h2>
           <div v-if="workspace.mode === 'clusterOutline'" class="cluster-settings">
             <div class="radius-readout">
-              <label for="merge-radius">合并半径</label><output for="merge-radius">{{ workspace.mergeRadius.toFixed(2) }}</output>
+              <label for="merge-radius">合并半径</label><output for="merge-radius">{{ workspace.mergeRadius.toFixed(4) }}</output>
             </div>
-            <input id="merge-radius" v-model.number="workspace.mergeRadius" type="range" min="0.02" max="0.12" step="0.01"
+            <input id="merge-radius" v-model.number="workspace.mergeRadius" type="range" :min="radiusMin" :max="radiusMax" step="0.0001"
+              :style="{ '--fill': radiusFill }" @keydown="stepRadius"
+              @input="adjustingRadius = true" @change="adjustingRadius = false"
+              @lostpointercapture="adjustingRadius = false" @blur="adjustingRadius = false"
               aria-describedby="radius-hints" />
             <div id="radius-hints" class="range-labels"><span>保留更多近色</span><span>合并更多近色</span></div>
-            <div v-if="sourceClusterCount !== undefined" class="cluster-count">
-              <span>源色簇数</span><strong>{{ sourceClusterCount }}</strong>
+            <div v-if="sourceClusterCount !== undefined || workspace.reviewNeeded" class="cluster-count">
+              <span>源色簇数</span><strong>{{ sourceClusterCount ?? '—' }}</strong>
             </div>
           </div>
           <div class="option-switches">
@@ -167,19 +189,13 @@ async function locate(id: string) {
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr);
   min-height: 0; min-width: 0; font-size: 13px; font-variant-numeric: tabular-nums;
 }
-.settings-header { display: flex; align-items: center; padding-inline: 12px; border-bottom: 1px solid var(--line); }
-[role=tablist] { flex: 1; display: flex; }
+.settings-header { display: flex; align-items: center; gap: 6px; padding: 10px 12px 0; }
+[role=tablist] { flex: 1; }
 [role=tab] {
-  position: relative; display: flex; flex: 1; justify-content: center; align-items: center; gap: 7px;
-  min-height: 54px; padding: 0; border: none; background: transparent; color: var(--secondary);
-  font-size: 14px; font-weight: 550; outline-offset: -4px;
+  display: flex; justify-content: center; align-items: center; gap: 7px;
+  min-height: 36px; padding: 0; font-size: 14px; font-weight: 550; outline-offset: 0;
 }
-[role=tab]:hover, [role=tab][aria-selected=true] { color: var(--accent); }
-[role=tab][aria-selected=true] { font-weight: 700; }
-[role=tab][aria-selected=true]::after {
-  content: ''; position: absolute; bottom: -1px; height: 3px; border-radius: 3px; width: 85px; background: currentColor;
-}
-.collapse-button { display: none; }
+.collapse-button { display: none; transition: transform .4s var(--elastic); }
 #settings { min-height: 0; }
 [role=tabpanel] {
   height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; outline-offset: -3px;
@@ -196,7 +212,38 @@ async function locate(id: string) {
 .current-mode strong, .radius-readout { color: var(--ink); }
 .cluster-settings { margin-top: var(--field-gap); }
 .radius-readout output, .cluster-count strong { color: var(--accent); font-weight: 650; }
-#merge-radius { display: block; width: 100%; min-height: 28px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+#merge-radius {
+  display: block; width: 100%; height: 34px; margin: 0; cursor: pointer; appearance: none;
+  border-radius: 16px; touch-action: pan-y;
+  /* The thumb centre travels between the half-width insets. */
+  background: linear-gradient(90deg, #50a8ed var(--fill), #d4e4f3 var(--fill)) center / calc(100% - 24px) 6px no-repeat;
+  --knob: #fff;
+  --knob-opacity: 1;
+  --knob-shadow: var(--glass-edge), 0 2px 6px #124b8252;
+}
+#merge-radius:active {
+  --knob: #bfe6ff;
+  --knob-opacity: .78;
+  --knob-shadow: var(--glass-edge), 0 4px 10px #1763a961;
+}
+#merge-radius::-webkit-slider-thumb {
+  appearance: none; width: 24px; height: 24px; border: 1px solid #fff; border-radius: 50%;
+  box-shadow: var(--knob-shadow); background: var(--thumb-glint) var(--knob); opacity: var(--knob-opacity);
+}
+#merge-radius::-moz-range-thumb {
+  width: 22px; height: 22px; border: 1px solid #fff; border-radius: 50%;
+  box-shadow: var(--knob-shadow); background: var(--thumb-glint) var(--knob); opacity: var(--knob-opacity);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #merge-radius::-webkit-slider-thumb { transition: transform .38s var(--elastic), var(--thumb-transition); }
+  #merge-radius::-moz-range-thumb { transition: transform .38s var(--elastic), var(--thumb-transition); }
+  #merge-radius:active::-webkit-slider-thumb { transform: scale(1.38, 1.14); }
+  #merge-radius:active::-moz-range-thumb { transform: scale(1.38, 1.14); }
+}
+@media (forced-colors: active) {
+  #merge-radius { appearance: auto; }
+  #merge-radius::-webkit-slider-thumb { appearance: auto; }
+}
 .range-labels { font-size: 12px; }
 .cluster-count { margin-top: 7px; }
 .option-switches { display: grid; gap: var(--field-gap); margin-top: var(--field-gap); }
@@ -206,21 +253,22 @@ async function locate(id: string) {
 }
 @media (max-height: 745px) {
   .inspector { --section-gap: 13px; --field-gap: 11px; --field-height: 35px; }
-  [role=tab] { min-height: 51px; }
+  [role=tab] { min-height: 33px; }
   .current-mode { padding-block: 10px; }
   #effects-pane { --section-gap: 11px; }
 }
 @media (max-width: 800px) and (min-height: 481px), (max-width: 559px) {
   .inspector { --panel-padding: 14px; --section-gap: 15px; --field-gap: 12px; --field-height: 40px; }
-  .settings-header { padding-inline: 6px; }
+  .settings-header { padding: 6px 7px 2px; }
   .collapse-button { display: inline-flex; }
-  [role=tab] { min-height: 46px; }
+  [role=tab] { min-height: 38px; }
   .collapsed { grid-template-rows: auto auto; }
   .collapsed #settings { display: none; }
   .collapsed .collapse-button { transform: rotate(180deg); }
   .collapsed .settings-header { border: none; }
 }
 @media (max-height: 480px) {
-  [role=tab] { min-height: 40px; }
+  .settings-header { padding-top: 4px; }
+  [role=tab] { min-height: 30px; }
 }
 </style>

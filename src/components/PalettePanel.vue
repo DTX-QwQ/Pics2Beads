@@ -94,13 +94,18 @@ const samples = computed(() => {
   background: white; box-shadow: 0 0 0 1px #25223b14;
 }
 #active-palette { padding-left: 51px; }
-.compact { display: flex; align-items: center; justify-content: center; margin-top: 18px; gap: 16px; }
+.compact {
+  display: flex; align-items: center; justify-content: center; width: fit-content; max-width: 100%;
+  margin: 22px auto 0; gap: 14px; padding: 7px 18px; border-radius: 99px;
+  background: linear-gradient(120deg, #ffffffab, #ffffff6e); border: 1px solid #ffffffba;
+  font-size: 14px; box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost);
+}
 .compact .section-head { order: 1; flex: none; }
 .compact .palette-fields { display: block; min-width: 0; }
 .compact .setting-field { display: flex; align-items: center; gap: 12px; }
 .compact label { white-space: nowrap; }
-.compact .card-choice { width: 226px; }
-.compact #active-palette { padding-left: 85px; background-color: var(--card); }
+.compact .card-choice { width: 212px; }
+.compact #active-palette { padding-left: 85px; border-radius: 22px; background-color: #ffffff80; }
 .palette-summary, .palette-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .palette-summary strong { font-size: 16px; }
 .palette-summary span { flex: none; font-variant-numeric: tabular-nums; }
@@ -117,7 +122,7 @@ h3 { margin-bottom: 6px; font-size: 13px; }
 .swatch-list code { font-size: 12px; color: var(--secondary); }
 .error-note { width: 100%; max-height: 20dvh; overflow: auto; }
 @media (max-width: 480px) {
-  .compact { gap: 9px; }
+  .compact { gap: 9px; padding: 5px 12px; font-size: 13px; }
   .compact .setting-field { gap: 7px; }
   .compact .bead-samples i:nth-child(n+4) { display: none; }
   .compact #active-palette { padding-left: 51px; }
@@ -127,4 +132,5 @@ h3 { margin-bottom: 6px; font-size: 13px; }
   #active-palette, .compact #active-palette { padding-left: 7px; }
   .palette-fields { gap: 6px; }
 }
+@media (max-height: 480px) { .compact { margin-top: 10px; padding-block: 4px; } }
 </style>

@@ -55,7 +55,7 @@ function keydown(event: KeyboardEvent) {
   cursor: row-resize; touch-action: none; user-select: none; border-radius: 8px;
 }
 .preview-splitter::before {
-  content: ''; width: 56px; height: 5px; border-radius: 10px; background: #a5a3b7;
+  content: ''; width: 56px; height: 5px; border-radius: 10px; background: #88a7c1;
   transition: transform .18s var(--spring), background .15s;
 }
 .preview-splitter:is(:hover, :active, :focus-visible)::before { background: var(--accent); transform: scale(1.24); }

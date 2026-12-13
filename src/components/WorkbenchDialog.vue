@@ -45,13 +45,10 @@ defineExpose({ open, close: () => dialog.value?.close() })
 <style scoped>
 .workbench-dialog {
   width: min(440px, 100% - 24px); max-width: none; max-height: calc(100dvh - 24px);
-  padding: 0; color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius);
-  box-shadow: 0 18px 70px #1d173738; overflow: hidden;
+  padding: 0; overflow: hidden;
 }
 .wide { width: min(590px, 100% - 24px); }
-.workbench-dialog[open] { display: flex; flex-direction: column; animation: open .2s var(--spring); }
-@keyframes open { from { transform: scale(.975) translateY(8px); } }
-.workbench-dialog::backdrop { background: #27213e54; }
+.workbench-dialog[open] { display: flex; flex-direction: column; }
 header, footer {
   display: flex; align-items: center; justify-content: space-between; flex: none;
   gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line);

@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { cellsToCm, cmToCells, fitsMatrix, type Grid } from '../models/dimensions'
 import { useWorkspaceStore } from '../stores/workspace'
 import WorkbenchDialog from './WorkbenchDialog.vue'
+import GlassTrack from './GlassTrack.vue'
 import WorkbenchIcon from './WorkbenchIcon.vue'
 
 const workspace = useWorkspaceStore()
@@ -96,10 +97,10 @@ function editPitch(event: Event) {
   <section v-if="workspace.gridSize" class="grid-settings" aria-labelledby="size-title">
     <div class="section-head">
       <h2 id="size-title"><WorkbenchIcon name="frame" :size="18" />图纸尺寸</h2>
-      <div class="size-units" role="group" aria-label="尺寸输入单位">
+      <GlassTrack class="size-units" role="group" aria-label="尺寸输入单位">
         <button type="button" :aria-pressed="unit === 'grid'" @click="setUnit('grid')">按格数</button>
         <button type="button" :aria-pressed="unit === 'cm'" @click="setUnit('cm')">按厘米</button>
-      </div>
+      </GlassTrack>
     </div>
     <div class="preset-label">
       <span id="long-edge-label">长边预设</span>
@@ -107,11 +108,11 @@ function editPitch(event: Event) {
         <WorkbenchIcon name="ruler" :size="15" />拼板尺寸参考
       </button>
     </div>
-    <div class="grid-presets" role="group" aria-labelledby="long-edge-label">
+    <GlassTrack class="grid-presets" role="group" aria-labelledby="long-edge-label">
       <button v-for="size in [16, 29, 52, 104]" :key="size" type="button"
         :aria-pressed="workspace.aspectLocked && Math.max(workspace.gridSize.width, workspace.gridSize.height) === size"
         :aria-label="'长边 ' + size + ' 格'" @click="presetGrid(size)">{{ size }} 格</button>
-    </div>
+    </GlassTrack>
     <div class="dimension-pair">
       <template v-for="(label, axis) in axes" :key="axis">
         <button v-if="axis === 'height'" type="button" class="icon-button lock-aspect" id="lock-aspect"
@@ -165,26 +166,15 @@ function editPitch(event: Event) {
 </template>
 
 <style scoped>
-.size-units {
-  display: flex; padding: 3px; border-radius: 10px; background: #efeff5;
-}
-.size-units button {
-  padding: 5px 11px; border: 0; border-radius: 7px; background: transparent;
-  color: var(--secondary); font-size: 12px; line-height: 1.5;
-}
-.size-units button[aria-pressed=true] {
-  background: var(--card); color: var(--accent); font-weight: 650; box-shadow: 0 1px 4px #29283a22;
-}
+.size-units { padding: 3px; }
+.size-units button { padding: 5px 11px; font-size: 12px; line-height: 1.5; }
 .preset-label, .pitch-fields { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .preset-label { margin-bottom: 6px; }
 .preset-label .text-action { font-size: 12px; }
-.grid-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.grid-presets { padding: 3px; }
 .grid-presets button {
-  min-height: var(--field-height); border: 1px solid var(--line); border-radius: 9px;
-  color: var(--ink); background: var(--card); font-size: 13px; padding: 0; font-weight: 550;
+  min-height: calc(var(--field-height) - 6px); font-size: 13px; padding: 0; font-weight: 550;
 }
-.grid-presets button:hover { border-color: var(--accent); }
-.grid-presets button[aria-pressed=true] { color: var(--accent); background: var(--tint); border-color: var(--accent); }
 .dimension-pair {
   display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 5px;
   margin-block: var(--field-gap); align-items: end;

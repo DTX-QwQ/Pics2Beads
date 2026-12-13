@@ -87,9 +87,9 @@ export function paintGrid(context: CanvasRenderingContext2D, pattern: Pattern, s
     const unit = cellSize / highlight.cellPixels
     const rim = Math.min(3.5, highlight.cellPixels * 0.48)
     context.lineCap = 'round'
-    context.strokeStyle = '#6350cb'
+    context.strokeStyle = '#277dc3'
     context.lineWidth = rim * unit
-    context.shadowColor = '#7965dd'
+    context.shadowColor = '#64bdff'
     context.shadowBlur = rim * 1.4 * unit * context.getTransform().a
     context.stroke(outline)
     context.shadowBlur = 0

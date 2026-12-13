@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { saveFile } from '../platform/browser'
+import { vSheen } from '../ui/sheen'
 import { exportFile, type ExportSheet } from '../render/patternExport'
 import WorkbenchIcon from './WorkbenchIcon.vue'
 
@@ -46,7 +47,7 @@ async function download(format: typeof formats[number]['id']) {
 </script>
 
 <template>
-  <button type="button" class="primary-button action-button" :disabled="disabled" aria-haspopup="dialog" @click="open">
+  <button v-sheen type="button" class="primary-button action-button" :disabled="disabled" aria-haspopup="dialog" @click="open">
     <WorkbenchIcon name="export" :size="17" />导出图纸
   </button>
   <Teleport to="body">
@@ -81,8 +82,6 @@ async function download(format: typeof formats[number]['id']) {
 
 <style scoped>
 .export-dialog { padding: 16px 20px 12px; font-variant-numeric: tabular-nums; }
-.export-dialog[open] { animation: reveal .2s cubic-bezier(.2,.9,.35,1.35); }
-@keyframes reveal { from { opacity: 0; transform: scale(.97) translateY(6px); } }
 header, .palette-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .view-button { min-height: 38px; font-size: 14px; }
 .palette-name { justify-content: flex-start; color: var(--ink); font-size: 14px; font-weight: 600; margin-bottom: 3px; }
@@ -95,7 +94,9 @@ strong { display: block; color: var(--accent); margin-top: 6px; }
   padding: 13px 9px; text-align: left; background: transparent; border: 0; border-radius: 12px;
   color: var(--accent); font-size: 15px; font-weight: 650; transition: background .15s;
 }
-.format-choices button:is(:hover, :focus-visible) { background: var(--tint); }
+.format-choices button:is(:hover, :focus-visible) { background: #ffffffa8; box-shadow: var(--glass-edge); }
+.format-choices button svg:last-child { transition: transform .38s var(--elastic); }
+.format-choices button:is(:hover, :focus-visible) svg:last-child { transform: translateY(3px); }
 .format-choices span { color: var(--ink); }
 small { display: block; margin-top: 3px; color: var(--secondary); font-weight: 400; font-size: 12px; }
 button:disabled { opacity: .65; cursor: progress; }

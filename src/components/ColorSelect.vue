@@ -38,6 +38,7 @@ function positionList() {
   const desired = Math.min(304, 12 + (props.filterByUsage ? 44 : 0) + Math.max(1, visibleOptions.value.length) * 44)
   const flip = below < desired && above > below
   placement.value = {
+    transformOrigin: flip ? 'center bottom' : 'center top',
     left: Math.max(8, Math.min(box.left, clientWidth - width - 8)) + 'px',
     top: flip ? 'auto' : box.bottom + 4 + 'px',
     bottom: flip ? clientHeight - box.top + 4 + 'px' : 'auto',
@@ -215,7 +216,7 @@ watch(opened, (open, _, onCleanup) => {
 .color-select { min-width: 0; }
 .color-trigger {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 5px 10px;
-  background: var(--card); color: var(--ink); border: 1px solid #cfccdc; border-radius: 9px;
+  background: var(--card); color: var(--ink); border: 1px solid var(--field-edge); border-radius: 12px;
   font-size: 13px; font-weight: 600; text-align: left;
 }
 .color-trigger:hover, .color-trigger[aria-expanded=true] { border-color: var(--accent); }
@@ -223,13 +224,16 @@ watch(opened, (open, _, onCleanup) => {
 .color-trigger .color-chip { width: 19px; height: 19px; flex: none; }
 .color-select-label { color: var(--secondary); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .color-value { min-width: 0; white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.color-chevron { width: 7px; height: 7px; flex: none; margin: -3px 2px 0 auto; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.color-chevron { width: 7px; height: 7px; flex: none; margin: -3px 2px 0 auto; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .36s var(--elastic); }
 .color-trigger[aria-expanded=true] .color-chevron { transform: translateY(3px) rotate(225deg); }
 .color-menu {
   position: fixed; inset: auto; z-index: 20; display: flex; flex-direction: column; margin: 0; padding: 5px; overflow: hidden;
-  color: var(--ink); background: var(--card); border: 1px solid #d3cfdf; border-radius: 12px;
-  box-shadow: 0 8px 25px #33294526, 0 2px 5px #33294512;
+  color: var(--ink); background: var(--floating-glass); border: 1px solid white; border-radius: 16px;
+  -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost);
+  box-shadow: var(--glass-edge), 0 10px 30px #203f6836, 0 2px 4px #18325d12;
+  animation: open-menu .32s var(--elastic);
 }
+@keyframes open-menu { from { opacity: .3; transform: scale(.92, .82); } }
 .usage-filter { display: flex; flex: none; gap: 8px; align-items: center; min-height: 38px; padding: 0 8px; border-bottom: 1px solid var(--line); font-size: 13px; cursor: pointer; }
 .usage-filter input { margin: 0; accent-color: var(--accent); width: 16px; height: 16px; }
 .color-options { position: relative; list-style: none; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -238,7 +242,7 @@ watch(opened, (open, _, onCleanup) => {
   display: grid; grid-template-columns: 22px minmax(0,1fr) auto 12px; align-items: center; gap: 8px;
   padding: 7px 8px; min-height: 38px; border-radius: 7px; cursor: pointer;
 }
-.color-options .active { background: var(--tint); outline: 1px solid #d4cbed; outline-offset: -1px; }
+.color-options .active { background: var(--tint); outline: 1px solid var(--field-edge); outline-offset: -1px; }
 .option-quantity { color: var(--secondary); white-space: nowrap; font-size: 12px; font-variant-numeric: tabular-nums; }
 [aria-selected=true] .option-check { width: 6px; height: 11px; justify-self: center; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 @media (pointer: coarse) { .color-trigger, .color-options li, .usage-filter { min-height: 44px; } }

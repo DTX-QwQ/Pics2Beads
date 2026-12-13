@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 480 300" preserveAspectRatio="none" shape-rendering="crispEdges">
+  <defs>
+    <linearGradient id="day" x2="0" y2="1">
+      <stop stop-color="#84c5ff"/>
+      <stop offset=".44" stop-color="#bce7ff"/>
+      <stop offset=".8" stop-color="#ffecf4"/>
+      <stop offset="1" stop-color="#ffcfe3"/>
+    </linearGradient>
+    <linearGradient id="snow" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#ffeef7"/>
+    </linearGradient>
+    <linearGradient id="shade" x2="0" y2="1">
+      <stop stop-color="#e6ebff"/>
+      <stop offset="1" stop-color="#c9c6ff"/>
+    </linearGradient>
+    <path id="star" fill="white" d="M0-4h1v3h1v1h2v1H2v1H1v3H0V2h-1V1h-2V0h2v-1h1z"/>
+    <g id="shimmer" fill="white">
+      <use xlink:href="#star"/>
+      <path d="M-8-2h1v1h-1zM9-5h1v1H9zM-2 12h1v1h-1zM18 5h2v2h-2zM33-4h1v1h-1zM7 28h1v1H7z"/>
+    </g>
+    <g id="wisp">
+      <path fill="white" d="M0 8h6V6h5V4h3V2h3V1h8v1h2v2h3v2h8v1h4v1h7v1H0zm-6 0h4v1h-4z"/>
+      <path fill="#e3edff" d="M8 9h7V8h6V6h2V5h5v1h2v1h3v1h6v1z"/>
+    </g>
+    <!-- A cloud bank is built from a sunlit edge, the blue underside, and small wisps. -->
+    <g id="bank">
+      <path fill="url(#snow)" d="M0 0h6v2h5v3h4v4h3v6h2v6h4v-2h8v1h5v2h4v3h3v5h2v3h4v-2h5v-3h5v-2h10v2h6v2h4v4h3v4h2v8h3v-2h7v1h4v3h3v3h6v-2h4v-1h6v2h4v3h2v3h6v3h9v2h9v2H0z"/>
+      <path fill="url(#shade)" d="M0 17h6v2h3v4h2v4h5v-2h6v2h6v4h2v5h2v3h4v-1h5v2h5v3h2v5h5v-4h2v-4h3v-2h4v-2h7v2h4v2h3v5h2v5h6v-1h6v2h3v3h3v4h8v-2h4v-2h6v2h2v2h3v2h8v1h11v2H0z"/>
+      <path fill="#c2c6fa" d="M0 33h4v2h5v3h3v5h2v4h7v-2h7v2h4v3h3v5h6v1h4v2h9v-2h4v-3h4v-2h8v2h3v3h3v4h9v1h8v2H0z"/>
+      <path fill="white" d="M5 31h6v1h3v2H9v-1H5zm13 4h2v1h-2zm39 12h6v-1h3v2h-9zm30 7h3v1h-3zm41-1h7v1h-7zm13 6h9v1h-9zm13 3h7v1h-7z"/>
+      <path fill="#f5f7ff" d="M11 11h2v4h-2zM30 23h3v1h-3zm7 4h3v3h-3zm32 3h4v1h-4zm6 3h2v2h-2zm-49 9h2v1h-2zm56 11h2v1h-2z"/>
+      <path fill="#b3b9fa" d="M12 57h10v-2h8v2h4v2h12v2H31v-1H12zm40 5h6v1h-6zm36 1h18v1H88z"/>
+    </g>
+    <g id="horizon">
+      <path fill="#fff7fa" d="M0 50h12v-4h8v-2h6v-4h6v-2h12v2h5v4h5v3h6v-1h10v-3h5v-3h4v-2h7v-3h4v-6h3v-4h5v-3h4v-2h12v2h7v3h4v3h4v5h2v7h8v-2h7v1h5v2h4v4h3v4h7v-2h7v1h6v2h6v8H0z"/>
+      <path fill="#ffe2ed" d="M0 53h29v-2h9v-3h6v-1h6v2h4v3h10v-1h11v-3h6v-3h4v-1h9v-4h5v-3h5v-3h5v-2h9v2h5v4h3v6h6v-1h5v2h4v3h4v4h9v-1h6v2h15v1H0z"/>
+    </g>
+  </defs>
+  <path fill="url(#day)" d="M0 0h480v300H0z"/>
+  <g opacity=".65">
+    <use xlink:href="#wisp" x="42" y="47"/>
+    <use xlink:href="#wisp" x="263" y="30"/>
+    <use xlink:href="#wisp" x="371" y="77"/>
+    <use xlink:href="#wisp" transform="translate(148 115) scale(-1.5 1.5)"/>
+    <use xlink:href="#wisp" transform="translate(428 171) scale(-2 2)"/>
+    <path fill="white" d="M31 58h25v1H31zm8-5h3v1h-3zm34 7h10v1H73zm58 73h33v1h-33zm188-92h9v1h-9zm80 47h33v1h-33zm17 3h10v1h-10zm-51 105h24v1h-24z"/>
+  </g>
+  <g opacity=".57">
+    <use xlink:href="#horizon" transform="translate(-64 129) scale(1.5)"/>
+    <use xlink:href="#horizon" transform="translate(390 153) scale(-1.5 1.5)"/>
+    <use xlink:href="#horizon" transform="translate(284 138) scale(1.5)"/>
+  </g>
+  <use xlink:href="#bank" transform="translate(480 49) scale(-1 1)" opacity=".96"/>
+  <use xlink:href="#bank" transform="translate(0 79) scale(.85)" opacity=".86"/>
+  <use xlink:href="#bank" transform="translate(480 147) scale(-.83 .83)" opacity=".8"/>
+  <g fill="#fff">
+    <use xlink:href="#shimmer" x="87" y="85"/>
+    <use xlink:href="#shimmer" x="136" y="33"/>
+    <use xlink:href="#shimmer" x="370" y="39"/>
+    <use xlink:href="#shimmer" x="319" y="65"/>
+    <use xlink:href="#shimmer" x="410" y="142"/>
+    <use xlink:href="#shimmer" x="55" y="161"/>
+    <use xlink:href="#shimmer" x="206" y="23"/>
+    <use xlink:href="#star" x="268" y="264"/>
+    <use xlink:href="#star" x="101" y="194"/>
+    <path opacity=".85" d="M23 38h2v2h-2zM116 62h1v1h-1zM337 19h2v2h-2zM442 33h2v2h-2zM50 84h1v1h-1zM215 52h2v2h-2zM240 14h1v1h-1zM172 72h2v2h-2zM163 19h1v1h-1zM79 179h2v2h-2zM365 160h2v2h-2zM446 123h2v2h-2zM374 103h1v1h-1z"/>
+  </g>
+  <use xlink:href="#bank" transform="translate(0 175) scale(2)"/>
+  <use xlink:href="#bank" transform="translate(480 199) scale(-1.68 1.68)"/>
+  <use xlink:href="#bank" transform="translate(307 259) scale(-.78 .78)"/>
+  <use xlink:href="#bank" transform="translate(307 259) scale(.78)"/>
+  <use xlink:href="#bank" transform="translate(-6 237) scale(1.55)"/>
+  <use xlink:href="#bank" transform="translate(480 253) scale(-1.2 1.2)"/>
+</svg>

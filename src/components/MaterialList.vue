@@ -78,7 +78,7 @@ watch(() => props.pattern, () => { pending.value = null }, { flush: 'sync' })
           :aria-pressed="workspace.selectedMaterialIndex === item.index" @click="$emit('toggleMaterial', item.index)">
           <i class="color-chip" :style="{ backgroundColor: item.hex }" aria-hidden="true"></i>
           <strong>{{ item.code }}</strong>
-          <span>{{ numbers.format(item.count) }} 颗</span>
+          <span :key="item.count">{{ numbers.format(item.count) }} 颗</span>
         </button>
       </div>
       <div v-if="selected" class="material-replacement">

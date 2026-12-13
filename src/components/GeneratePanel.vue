@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { fullSizeCm, occupiedGridSize } from '../models/dimensions'
 import { usePalettesStore } from '../stores/palettes'
 import { useWorkspaceStore } from '../stores/workspace'
+import { vSheen } from '../ui/sheen'
 import WorkbenchIcon from './WorkbenchIcon.vue'
 
 defineProps<{ issue: { id: string; message: string } | null }>()
@@ -12,12 +13,11 @@ const palettes = usePalettesStore()
 const grid = computed(() => workspace.gridSize)
 const occupied = computed(() => workspace.pattern ? occupiedGridSize(workspace.pattern) : undefined)
 const motifText = computed(() => {
-  const prefix = workspace.pendingUpdate ? '当前图纸 · ' : ''
-  if (occupied.value === null) return prefix + '暂无用豆'
+  if (occupied.value === null) return '暂无用豆'
   const box = occupied.value
   const pattern = workspace.pattern
   if (!box || !pattern || (box.width === pattern.width && box.height === pattern.height)) return ''
-  return prefix + '图案约 ' + fullSizeCm(box.width, box.height, workspace.pitchMm)
+  return '图案约 ' + fullSizeCm(box.width, box.height, workspace.pitchMm)
 })
 </script>
 
@@ -33,19 +33,18 @@ const motifText = computed(() => {
       <p v-if="motifText" id="motif-readout">{{ motifText }}</p>
     </div>
     <p v-if="workspace.convertError" class="field-error" role="alert">{{ workspace.convertError }}</p>
-    <button v-if="!workspace.pattern || workspace.edited || workspace.convertError" type="button"
+    <button v-if="!workspace.pattern || workspace.edited || workspace.convertError" v-sheen type="button"
       :class="workspace.pattern ? 'replace-button' : 'primary-button'"
       :disabled="!!issue || workspace.busy || workspace.converting || palettes.reading" @click="workspace.generate">
       <WorkbenchIcon :name="workspace.pattern ? 'replace' : 'grid'" :size="18" />
-      {{ workspace.converting ? '生成中…' : workspace.pattern ? '重新转换' : '生成图纸' }}
+      {{ workspace.pattern ? '重新转换' : workspace.converting ? '生成中…' : '生成图纸' }}
     </button>
-    <p v-else-if="workspace.converting" role="status">生成中…</p>
   </footer>
 </template>
 
 <style scoped>
 .generate-panel {
-  display: grid; gap: 10px; padding: 13px var(--panel-padding) 16px; background: var(--card);
+  display: grid; gap: 10px; padding: 13px var(--panel-padding) 16px; background: #ffffff4d;
   border-top: 1px solid var(--line); font-size: 13px; text-align: center; color: var(--secondary);
   font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
 }

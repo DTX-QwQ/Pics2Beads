@@ -95,7 +95,7 @@ function drawLasso(ctx: CanvasRenderingContext2D, lasso: Lasso, cell: number) {
   lassoCount.value = cells.size
   const rim = Math.min(2, cell * 0.1)
   ctx.save()
-  const tint = lasso.color === 0 ? '#ed4054' : '#6345e5'
+  const tint = lasso.color === 0 ? '#ed4054' : '#318bd6'
   ctx.fillStyle = tint + (cell >= 24 ? '50' : 'a6')
   ctx.lineWidth = rim
   ctx.strokeStyle = '#ffffffcc'
@@ -138,7 +138,7 @@ function draw() {
     ctx.strokeStyle = '#fff'
     ctx.strokeRect(x + 1, y + 1, cell - 2, cell - 2)
     ctx.lineWidth = 1
-    ctx.strokeStyle = '#382b69'
+    ctx.strokeStyle = '#103f69'
     ctx.strokeRect(x + 1.5, y + 1.5, cell - 3, cell - 3)
   }
 }

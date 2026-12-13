@@ -63,14 +63,14 @@ onBeforeUnmount(() => {
 <style scoped>
 .material-merge {
   position: fixed; inset: auto; max-width: none; max-height: none; margin: 0; padding: 8px; border: 0;
-  border-radius: var(--radius); color: var(--ink); background: rgb(240 239 247 / 82%);
+  border-radius: var(--radius); color: var(--ink); background: #d5eaff85; backdrop-filter: blur(9px);
 }
 .material-merge[open] { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
 .material-merge::backdrop { background: transparent; }
 .merge-card {
   width: min(100%, 320px); max-height: 100%; max-height: min(100%, calc(100dvh - 16px));
   overflow: auto; overscroll-behavior: contain; padding: 15px 18px;
-  background: var(--card); border: 1px solid #d5cede; border-radius: 14px; box-shadow: 0 5px 20px #33294522;
+  background: var(--floating-glass); border: 1px solid white; border-radius: 19px; box-shadow: var(--glass-shadow);
   overflow-wrap: anywhere; font-size: 13px; font-variant-numeric: tabular-nums;
 }
 .merge-counts { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 8px 0 4px; color: var(--secondary); }

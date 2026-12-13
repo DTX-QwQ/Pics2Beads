@@ -1,9 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
-  <rect width="36" height="36" rx="11" fill="#7660d0"/>
-  <g fill="none" stroke="#fbf6ff" stroke-width="3.3">
-    <rect x="7.5" y="7.5" width="8" height="8" rx="3.5"/>
-    <rect x="20.5" y="7.5" width="8" height="8" rx="3.5"/>
-    <rect x="7.5" y="20.5" width="8" height="8" rx="3.5"/>
-    <rect x="20.5" y="20.5" width="8" height="8" rx="3.5" stroke="#f1ca86"/>
+  <defs>
+    <linearGradient id="enamel" x2=".3" y2="1">
+      <stop stop-color="#a4daff"/><stop offset="1" stop-color="#519ee6"/>
+    </linearGradient>
+  </defs>
+  <rect x=".6" y=".6" width="34.8" height="34.8" rx="11" fill="url(#enamel)" stroke="#fff" stroke-opacity=".9" stroke-width="1.2"/>
+  <g fill="none" stroke-width="4">
+    <circle cx="12" cy="13" r="3.9" stroke="#3577b6"/>
+    <circle cx="24" cy="13" r="3.9" stroke="#3577b6"/>
+    <circle cx="12" cy="25" r="3.9" stroke="#255b91"/>
+    <circle cx="24" cy="25" r="3.9" stroke="#255b91"/>
+    <circle cx="12" cy="11.5" r="3.9" stroke="white"/>
+    <circle cx="24" cy="11.5" r="3.9" stroke="#ccefff"/>
+    <circle cx="12" cy="23.5" r="3.9" stroke="#ffdb98"/>
+    <circle cx="24" cy="23.5" r="3.9" stroke="#f1f8ff"/>
   </g>
 </svg>

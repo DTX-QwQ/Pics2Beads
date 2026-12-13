@@ -2,6 +2,7 @@
 import type { EditorTool } from '../models/editing'
 import { useWorkspaceStore } from '../stores/workspace'
 import ColorSelect from './ColorSelect.vue'
+import GlassTrack from './GlassTrack.vue'
 import WorkbenchIcon from './WorkbenchIcon.vue'
 
 const workspace = useWorkspaceStore()
@@ -12,12 +13,12 @@ const tools = [
 
 <template>
   <div class="editor-toolbar" role="group" aria-label="图纸编辑工具">
-    <div class="tool-strip" role="group" aria-label="当前工具">
+    <GlassTrack class="tool-strip" role="group" aria-label="当前工具">
       <button v-for="[id, label, key] in tools" :key="id" type="button" class="tool-button"
         :aria-pressed="workspace.tool === id" :title="label + ' (' + key + ')'" @click="workspace.tool = id">
         <WorkbenchIcon :name="id" :size="17" />{{ label }}
       </button>
-    </div>
+    </GlassTrack>
     <select v-if="workspace.tool === 'brush' || workspace.tool === 'eraser'" v-model="workspace.strokeMode"
       class="stroke-mode" aria-label="笔触模式">
       <option value="freehand">自由笔触</option>
