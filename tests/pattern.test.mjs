@@ -4,7 +4,7 @@ import test from 'node:test'
 import { cellsToCm, cmToCells, fitsMatrix, fullSizeCm, occupiedGridSize, scaledGrid } from '../src/models/dimensions.ts'
 import { countMaterials, createPattern, defaultSettings, getCell, parsePaletteJson, validatePalette } from '../src/models/pattern.ts'
 import { applyPatternEdit, materialDeltaText, planColorReplacement, planStroke } from '../src/models/editing.ts'
-import { anchoredView, cellAt, fitGrid, gridPoint, lassoCells, traceCells } from '../src/models/gridViewport.ts'
+import { anchoredView, cellAt, fitGrid, gridPoint, lassoCells, LassoSelection, traceCells } from '../src/models/gridViewport.ts'
 
 function fixture(name) {
   return readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8')
@@ -72,6 +72,39 @@ test('稀疏笔划补全经过的格子，越界、折返和对角过格点均�
   cells.clear()
   traceCells({ x: 2.5, y: 2.5 }, { x: -2.5, y: -2.5 }, grid, cells)
   assert.deepEqual([...cells], [10, 5, 0])
+})
+
+test('圈选保留起笔和全部手绘边，自动闭合边只按格心判定', () => {
+  const start = { x: 0.8, y: 0.2 }
+  const path = new LassoSelection({ width: 5, height: 5 }, start)
+  assert.deepEqual(path.cells, new Set([0]))
+  path.add({ x: 4.1, y: 0.2 })
+  assert.deepEqual(path.cells, new Set([0, 1, 2, 3, 4]))
+  path.add({ x: 4.1, y: 4.2 })
+  assert.deepEqual(path.cells, new Set([0, 1, 2, 3, 4, 7, 8, 9, 13, 14, 19, 24]))
+  path.add({ x: 0.8, y: 4.2 })
+  // The implicit left edge passes through cells 5, 10 and 15, outside their centers.
+  const all = Array.from({ length: 25 }, (_, i) => i)
+  assert.deepEqual(path.cells, new Set(all.filter(i => ![5, 10, 15].includes(i))))
+  path.add(start)
+  assert.deepEqual(path.cells, new Set(all))
+})
+
+test('越界折返只保留实际经过的格子，临时填充不累积，整笔可撤销', () => {
+  const base = createPattern({ width: 5, height: 5, palette: redBlue, matrix: Array(25).fill(1) })
+  const path = new LassoSelection(base, { x: -2, y: 0.2 })
+  assert.equal(path.cells.size, 0)
+  const corner = { x: 4.1, y: 0.2 }
+  path.add(corner)
+  path.add({ x: 4.1, y: 6 })
+  assert(path.cells.has(8))
+  path.add(corner)
+  assert.deepEqual(path.cells, new Set([0, 1, 2, 3, 4, 9, 14, 19, 24]))
+  for (const color of [2, 0]) {
+    const { edit } = planStroke(base, path.cells, color)
+    assert.equal(edit.cells.length, 9)
+    assert.deepEqual(applyPatternEdit(applyPatternEdit(base, edit), edit, true), base)
+  }
 })
 
 test('圈选按格心填充，自动闭合凹形并裁剪越界部分', () => {

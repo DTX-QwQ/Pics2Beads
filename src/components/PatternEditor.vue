@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import type { EditorTool } from '../models/editing'
-import { anchoredView, cellAt, fitGrid, gridPoint, lassoCells, traceCells, type GridView, type Point } from '../models/gridViewport'
+import { anchoredView, cellAt, fitGrid, gridPoint, LassoSelection, traceCells, type GridView, type Point } from '../models/gridViewport'
 import type { Pattern } from '../models/pattern'
 import { cellSize, paintGrid } from '../render/patternCanvas'
 import { useWorkspaceStore } from '../stores/workspace'
@@ -21,7 +21,7 @@ const error = ref('')
 const minCell = computed(() => Math.min(4, fitGrid(props.pattern, viewport.value).cell))
 const maxCell = 128
 const pointerPositions = new Map<number, Point>()
-type Lasso = { kind: 'lasso'; points: Point[]; base: Pattern; color: number; positions?: Set<number> }
+type Lasso = { kind: 'lasso'; selection: LassoSelection; base: Pattern; color: number }
 type Gesture =
   | { kind: 'stroke'; last: Point; base: Pattern; color: number; positions: Set<number> }
   | Lasso
@@ -36,6 +36,7 @@ let mounted = false
 
 const readout = computed(() => {
   if (lassoCount.value !== null) {
+    if (!lassoCount.value) return '拖入图纸开始圈选'
     return `已圈选 ${lassoCount.value} 格 · 松手${workspace.tool === 'eraser' ? '擦除' : '填充'}`
   }
   const point = cursor.value
@@ -46,7 +47,8 @@ const readout = computed(() => {
 const lassoMode = computed(() => workspace.strokeMode === 'lasso' && (workspace.tool === 'brush' || workspace.tool === 'eraser'))
 const toolHint = computed(() => {
   if (lassoMode.value) return workspace.tool === 'eraser' ? '圈出范围，松手擦除' : '圈出范围，松手填充'
-  return workspace.tool === 'pointer' ? '点选格子高亮色号' : ''
+  if (workspace.tool === 'pointer') return workspace.selectedMaterialIndex ? '再点同色取消' : '点选高亮'
+  return ''
 })
 const touchHint = computed(() => toolHint.value || ({
   pointer: '', brush: '单指绘制', eraser: '单指擦除', picker: '轻点取色', pan: '单指平移',
@@ -88,21 +90,16 @@ function scheduleDraw() {
   if (mounted && !frame) frame = requestAnimationFrame(draw)
 }
 
-// Rasterize once per frame. A final pointer sample can arrive before the next draw.
-function selectedCells(lasso: Lasso) {
-  return lasso.positions ??= lassoCells(lasso.points, lasso.base)
-}
-
 function drawLasso(ctx: CanvasRenderingContext2D, lasso: Lasso, cell: number) {
-  const positions = selectedCells(lasso)
-  lassoCount.value = positions.size
+  const cells = lasso.selection.cells
+  lassoCount.value = cells.size
   const rim = Math.min(2, cell * 0.1)
   ctx.save()
   const tint = lasso.color === 0 ? '#ed4054' : '#6345e5'
   ctx.fillStyle = tint + (cell >= 24 ? '50' : 'a6')
   ctx.lineWidth = rim
   ctx.strokeStyle = '#ffffffcc'
-  for (const position of positions) {
+  for (const position of cells) {
     const x = (position % lasso.base.width) * cell, y = Math.floor(position / lasso.base.width) * cell
     ctx.fillRect(x, y, cell, cell)
     if (cell >= 3) ctx.strokeRect(x + rim, y + rim, cell - 2 * rim, cell - 2 * rim)
@@ -203,7 +200,7 @@ function down(event: PointerEvent) {
   const base = workspace.beginStroke()
   if (!base) return
   const color = workspace.tool === 'eraser' ? 0 : workspace.brushIndex
-  if (lassoMode.value) gesture = { kind: 'lasso', base, color, points: [grid] }
+  if (lassoMode.value) gesture = { kind: 'lasso', base, color, selection: new LassoSelection(base, grid) }
   else {
     const positions = new Set<number>()
     traceCells(grid, grid, base, positions)
@@ -233,11 +230,7 @@ function move(event: PointerEvent) {
       samples.push(grid)
       for (const next of samples) {
         if (gesture.kind === 'lasso') {
-          const last = gesture.points[gesture.points.length - 1]
-          if (next.x !== last.x || next.y !== last.y) {
-            gesture.points.push(next)
-            gesture.positions = undefined
-          }
+          gesture.selection.add(next)
         } else {
           traceCells(gesture.last, next, gesture.base, gesture.positions)
           gesture.last = next
@@ -258,7 +251,8 @@ function up(event: PointerEvent, cancelled = false) {
   if (finished?.kind === 'stroke' || finished?.kind === 'lasso') {
     if (cancelled) workspace.cancelStroke(finished.base)
     else {
-      const cells = finished.kind === 'lasso' ? selectedCells(finished) : finished.positions
+      // The final sample may arrive before the next preview frame.
+      const cells = finished.kind === 'lasso' ? finished.selection.cells : finished.positions
       if (cells.size) workspace.finishStroke(finished.base, cells, finished.color)
       else workspace.cancelStroke(finished.base)
     }

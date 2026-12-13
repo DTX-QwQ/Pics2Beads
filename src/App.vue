@@ -10,6 +10,7 @@ import ExportDialog from './components/ExportDialog.vue'
 import MaterialList from './components/MaterialList.vue'
 import PatternCanvas from './components/PatternCanvas.vue'
 import PatternEditor from './components/PatternEditor.vue'
+import PreviewSplitter from './components/PreviewSplitter.vue'
 import WorkbenchIcon from './components/WorkbenchIcon.vue'
 import { pickImage, pickWorkFile } from './platform/browser'
 import { saveWorkFile } from './platform/workFile'
@@ -21,7 +22,8 @@ const { source, busy, error, pattern, materials } = storeToRefs(workspace)
 const dragDepth = ref(0)
 const fileInfo = ref<InstanceType<typeof WorkbenchDialog>>()
 const editor = ref<InstanceType<typeof PatternEditor>>()
-const materialList = ref<InstanceType<typeof MaterialList>>()
+const defaultPreviewShare = 75
+const previewShare = ref(defaultPreviewShare)
 const majorGridLines = ref(false)
 const viewOriginal = ref(false)
 const pickerError = ref('')
@@ -89,12 +91,13 @@ function togglePreview() {
   viewOriginal.value = !viewOriginal.value
 }
 
-function toggleMaterial(index: number) {
-  if (workspace.selectedMaterialIndex === index) {
+function toggleMaterial(index: number, source: 'pointer' | 'list' = 'list') {
+  if (!index || workspace.selectedMaterialIndex === index) {
     workspace.selectedMaterialIndex = null
     return
   }
   workspace.selectedMaterialIndex = index
+  if (source === 'pointer') return
   workspace.selectInk(index)
   viewOriginal.value = false
 }
@@ -185,8 +188,8 @@ onUnmounted(() => {
     @dragenter.prevent="enter" @dragover.prevent @dragleave.prevent="dragDepth = Math.max(0, dragDepth - 1)" @drop.prevent="drop">
     <ImportArea v-if="!source" :busy="busy" :notice="notice" @choose="chooseFile" />
     <div v-else class="desk">
-      <div class="canvas-column">
-        <section class="preview-panel" aria-labelledby="preview-title">
+      <div class="canvas-column" :style="{ '--preview-share': previewShare / 100 }">
+        <section id="preview" class="preview-panel" aria-labelledby="preview-title">
           <header class="panel-bar preview-bar" :class="{ 'with-totals': materials }">
             <h2 id="preview-title">
               <WorkbenchIcon :name="viewingGrid ? 'grid' : 'image'" :size="18" />{{ viewingGrid ? '图纸预览' : '原图预览' }}
@@ -210,7 +213,7 @@ onUnmounted(() => {
           <div class="canvas-area">
             <template v-if="viewingGrid && pattern">
               <PatternEditor ref="editor" :pattern="pattern" :major-grid-lines="majorGridLines"
-                @inspect-material="materialList?.locate($event)" />
+                @inspect-material="toggleMaterial($event, 'pointer')" />
               <footer class="canvas-footer">
                 <span class="canvas-status" role="status">{{ pattern.width }} × {{ pattern.height }} 格 · 满幅约
                   {{ fullSizeCm(pattern.width, pattern.height, workspace.pitchMm) }}</span>
@@ -235,6 +238,8 @@ onUnmounted(() => {
           </div>
           <p v-if="notice" class="error-note" role="alert"><WorkbenchIcon name="warning" :size="17" />{{ notice }}</p>
         </section>
+        <PreviewSplitter v-if="viewingGrid && materials?.actualColors" v-model="previewShare" @reset="previewShare = defaultPreviewShare" />
+        <MaterialList v-if="materials && pattern" :pattern="pattern" :usage="materials" @toggle-material="toggleMaterial" />
         <section v-if="workspace.reviewNeeded" id="review" class="info-panel candidate-panel" aria-label="确认重新转换">
           <h2>保留手工修改</h2>
           <p>画布、用量、保存和导出沿用当前图纸。应用新图纸会替换手工修改。</p>
@@ -248,7 +253,6 @@ onUnmounted(() => {
               @click="workspace.acceptCandidate">应用新图纸</button>
           </div>
         </section>
-        <MaterialList v-if="materials && pattern" ref="materialList" :pattern="pattern" :usage="materials" @toggle-material="toggleMaterial" />
       </div>
 
       <ConversionPanel />

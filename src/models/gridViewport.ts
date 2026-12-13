@@ -45,6 +45,35 @@ export function lassoCells(points: readonly Point[], grid: Grid): Set<number> {
   return positions
 }
 
+/** Keep the hand-drawn path permanent. Only the interior uses the implicit closing edge. */
+export class LassoSelection {
+  private readonly grid: Grid
+  private readonly points: Point[] = []
+  private readonly trail = new Set<number>()
+  private cached?: Set<number>
+
+  constructor(grid: Grid, start: Point) {
+    this.grid = grid
+    this.add(start)
+  }
+
+  add(point: Point) {
+    const last = this.points.at(-1)
+    if (last && last.x === point.x && last.y === point.y) return
+    traceCells(last ?? point, point, this.grid, this.trail)
+    this.points.push(point)
+    this.cached = undefined
+  }
+
+  get cells() {
+    if (!this.cached) {
+      this.cached = lassoCells(this.points, this.grid)
+      for (const index of this.trail) this.cached.add(index)
+    }
+    return this.cached
+  }
+}
+
 /** Keep the grid point under the wheel or between the fingers attached to its screen anchor. */
 export function anchoredView(view: GridView, from: Point, to: Point, cell: number): GridView {
   const anchor = gridPoint(view, from)

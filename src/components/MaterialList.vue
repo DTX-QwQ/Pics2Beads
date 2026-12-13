@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { countMaterials, Material, Pattern } from '../models/pattern'
 import { useWorkspaceStore } from '../stores/workspace'
 import ColorSelect from './ColorSelect.vue'
@@ -11,27 +11,34 @@ defineEmits<{ toggleMaterial: [index: number] }>()
 const numbers = new Intl.NumberFormat('zh-CN')
 const workspace = useWorkspaceStore()
 const panel = ref<HTMLDetailsElement>()
-const tableWrap = ref<HTMLDivElement>()
+const chips = ref<HTMLDivElement>()
 const selected = computed(() => props.usage.materials.find(item => item.index === workspace.selectedMaterialIndex))
 const targets = computed(() => workspace.colorOptions.filter(item => item.index !== workspace.selectedMaterialIndex))
 const pending = shallowRef<{ base: Pattern; from: Material; to: Material | null } | null>(null)
 
-async function locate(index: number) {
-  workspace.selectedMaterialIndex = index || null
+function revealSelection() {
+  // Scroll only the material list so the canvas stays under the pointer.
+  const wrap = chips.value
+  const chip = wrap?.querySelector('[aria-pressed="true"]')
+  if (!wrap || !chip) return
+  const bounds = wrap.getBoundingClientRect()
+  const item = chip.getBoundingClientRect()
+  if (item.top < bounds.top + 4) wrap.scrollTop += item.top - bounds.top - 4
+  else if (item.bottom > bounds.bottom - 4) wrap.scrollTop += item.bottom - bounds.bottom + 4
+}
+
+watch(() => workspace.selectedMaterialIndex, index => {
   if (!index || !panel.value) return
   panel.value.open = true
-  await nextTick()
-  // Scroll only the material list so the canvas stays under the pointer.
-  const wrap = tableWrap.value
-  const row = wrap?.querySelector('.selected-material')
-  if (!wrap || !row) return
-  const bounds = wrap.getBoundingClientRect()
-  const item = row.getBoundingClientRect()
-  const top = bounds.top + (wrap.querySelector('thead')?.getBoundingClientRect().height ?? 0)
-  if (item.top < top) wrap.scrollTop += item.top - top
-  else if (item.bottom > bounds.bottom) wrap.scrollTop += item.bottom - bounds.bottom
-}
-defineExpose({ locate })
+  revealSelection()
+}, { flush: 'post' })
+
+watch(chips, (wrap, _, onCleanup) => {
+  if (!wrap) return
+  const observer = new ResizeObserver(revealSelection)
+  observer.observe(wrap)
+  onCleanup(() => observer.disconnect())
+})
 
 function replaceWith(index: number) {
   const from = selected.value
@@ -56,40 +63,37 @@ watch(() => props.pattern, () => { pending.value = null }, { flush: 'sync' })
 </script>
 
 <template>
-  <details ref="panel" open class="info-panel fold-panel material-panel">
+  <details id="materials" ref="panel" open class="info-panel fold-panel material-panel">
     <summary class="panel-bar">
       <h2><WorkbenchIcon name="list" />材料清单</h2>
+      <span v-if="usage.materials.length" class="material-hint">点选色号可整图替换或删除</span>
       <span class="material-palette">{{ usage.paletteName }}</span>
       <i class="fold-chevron" aria-hidden="true"></i>
     </summary>
-    <div v-if="usage.materials.length" ref="tableWrap" class="material-table-wrap">
-      <table class="material-table">
-        <thead><tr><th scope="col">色号</th><th scope="col">用量（颗）</th></tr></thead>
-        <tbody>
-          <tr v-for="item in usage.materials" :key="item.index" :class="{ 'selected-material': workspace.selectedMaterialIndex === item.index }"
-            @click="$emit('toggleMaterial', item.index)">
-            <th scope="row"><button type="button" class="material-color material-ink" :aria-label="'材料色号 ' + item.code"
-              :aria-pressed="workspace.selectedMaterialIndex === item.index">
-              <i class="color-chip" :style="{ backgroundColor: item.hex }" aria-hidden="true"></i>
-              <span class="color-identity"><strong>{{ item.code }}</strong><span v-if="item.name">{{ item.name }}</span></span>
-            </button></th>
-            <td>{{ numbers.format(item.count) }}</td>
-          </tr>
-        </tbody>
-      </table>
+    <div v-if="usage.materials.length" class="material-body">
+      <div ref="chips" class="material-chips" role="group" aria-label="各色用量">
+        <button v-for="item in usage.materials" :key="item.index" type="button" class="material-ink"
+          :title="[item.code, item.name, item.hex].filter(Boolean).join(' · ')"
+          :aria-label="`材料色号 ${item.code} ${item.name ?? ''}，${numbers.format(item.count)} 颗`"
+          :aria-pressed="workspace.selectedMaterialIndex === item.index" @click="$emit('toggleMaterial', item.index)">
+          <i class="color-chip" :style="{ backgroundColor: item.hex }" aria-hidden="true"></i>
+          <strong>{{ item.code }}</strong>
+          <span>{{ numbers.format(item.count) }} 颗</span>
+        </button>
+      </div>
+      <div v-if="selected" class="material-replacement">
+        <span class="replacement-source" :title="[selected.code, selected.name].filter(Boolean).join(' · ')">
+          <i class="color-chip" :style="{ backgroundColor: selected.hex }" aria-hidden="true"></i>
+          <strong>{{ selected.code }}</strong> {{ selected.name }} {{ numbers.format(selected.count) }} 颗
+        </span>
+        <ColorSelect label="替换色号" filter-by-usage :options="targets" :placeholder="targets.length ? '全部替换为' : '仅有一色'"
+          @preview="workspace.previewIndex = $event" @update:model-value="replaceWith" />
+        <button type="button" class="view-button remove-material" aria-label="删除色号" title="删除色号" @click="requestRemoval">
+          <WorkbenchIcon name="eraser" :size="15" /><span>删除色号</span>
+        </button>
+      </div>
     </div>
     <p v-else class="no-beads">暂无用豆</p>
-    <div v-if="selected" class="material-replacement">
-      <span class="replacement-source"><i class="color-chip" :style="{ backgroundColor: selected.hex }" aria-hidden="true"></i>
-        <strong>{{ selected.code }}</strong> {{ numbers.format(selected.count) }} 颗</span>
-      <span>全部替换为</span>
-      <ColorSelect label="替换色号" filter-by-usage :options="targets" :placeholder="targets.length ? '选择新色号' : '色卡仅有一个色号'"
-        @preview="workspace.previewIndex = $event" @update:model-value="replaceWith" />
-      <button type="button" class="view-button remove-material" @click="requestRemoval">
-        <WorkbenchIcon name="eraser" :size="15" />删除色号
-      </button>
-    </div>
-    <p v-else-if="usage.materials.length" class="material-replacement">点选色号可整图替换或删除。</p>
     <MaterialMergeDialog v-if="pending && panel" :panel="panel" :from="pending.from" :to="pending.to"
       @cancel="pending = null" @confirm="confirmReplacement" />
   </details>
