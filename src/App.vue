@@ -13,6 +13,7 @@ import PatternEditor from './components/PatternEditor.vue'
 import PreviewSplitter from './components/PreviewSplitter.vue'
 import WorkbenchIcon from './components/WorkbenchIcon.vue'
 import { pickImage, pickWorkFile } from './platform/browser'
+import { prepareOffline } from './platform/offline'
 import { saveWorkFile } from './platform/workFile'
 import { fullSizeCm } from './models/dimensions'
 import type { Pattern } from './models/pattern'
@@ -32,6 +33,7 @@ const viewOriginal = ref(false)
 const pickerError = ref('')
 const workFileError = ref('')
 const downloading = ref(false)
+const offlineStatus = ref('')
 const replaceButton = ref<HTMLButtonElement>()
 const notice = computed(() => workFileError.value || pickerError.value || error.value || workspace.storageError)
 const viewingGrid = computed(() => !!pattern.value && !viewOriginal.value)
@@ -149,6 +151,13 @@ function preventFileNavigation(event: DragEvent) {
 }
 onMounted(() => {
   void workspace.restore()
+  if (import.meta.env.PROD && ['http:', 'https:'].includes(location.protocol)) {
+    offlineStatus.value = '正在缓存…'
+    prepareOffline().then(
+      () => { offlineStatus.value = '可离线使用' },
+      () => { offlineStatus.value = '离线未就绪' },
+    )
+  }
   window.addEventListener('dragover', preventFileNavigation)
   window.addEventListener('drop', preventFileNavigation)
 })
@@ -164,7 +173,8 @@ onUnmounted(() => {
     <div class="bar-inner" :class="{ 'has-sheet': pattern }">
       <div class="brand">
         <img class="brand-symbol" src="/beads.svg" alt="" width="36" height="36" />
-        <span>拼豆工坊</span>
+        <span>拼豆工坊<small v-if="offlineStatus" role="status" class="offline-status"
+          :title="offlineStatus === '离线未就绪' ? '请联网后在 HTTPS 或本机地址刷新重试' : undefined">{{ offlineStatus }}</small></span>
       </div>
       <button v-if="source" class="view-button file-button" type="button" aria-haspopup="dialog"
         :title="source.file.name" :aria-label="'图片信息，' + source.file.name" @click="fileInfo?.open($event)">

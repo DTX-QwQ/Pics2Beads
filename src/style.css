@@ -66,6 +66,7 @@ h2 svg { color: var(--accent); }
   grid-template-columns: 1fr minmax(0, 38%) 1fr; gap: 12px;
 }
 .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 800; font-size: 18px; white-space: nowrap; }
+.offline-status { display: block; color: var(--accent); font-size: 11px; font-weight: 550; line-height: 1.3; }
 .brand-symbol { width: 33px; height: 33px; flex: none; border-radius: 11px; box-shadow: 0 3px 7px #194a7d25; }
 .landing .bar-inner { padding-top: 14px; padding-inline: clamp(14px, 2.4vw, 44px); }
 .landing .brand { text-shadow: 0 1px 2px #fff8; }

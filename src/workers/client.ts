@@ -41,7 +41,6 @@ export class ConversionClient {
     const rgb = paletteBytes(palette)
     const message: ConversionMessage = {
       ...params,
-      bindingsUrl: new URL(import.meta.env.BASE_URL + 'wasm/bead_wasm.js', document.baseURI).href,
       imageId: source.previewUrl,
       rgb,
     }

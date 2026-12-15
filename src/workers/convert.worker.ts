@@ -4,8 +4,11 @@ import type { ConversionSettings } from '../models/pattern'
 
 declare const self: DedicatedWorkerGlobalScope
 
-// The bindings live in public/wasm for both dev and preview. Loading them at
-// runtime also lets a fresh checkout typecheck before running wasm-pack.
+// Production keeps the bindings and their relative .wasm URL in one versioned directory.
+// Runtime loading lets a fresh checkout typecheck before running wasm-pack.
+const wasmDir = import.meta.env.WASM_DIR ?? 'wasm'
+const bindingsUrl = new URL(import.meta.env.BASE_URL + wasmDir + '/bead_wasm.js', self.location.href).href
+
 interface BeadImage {
   convertPattern(width: number, height: number, rgb: Uint8Array, settings: ConversionSettings, crop: Float64Array): {
     sourceClusterCount?: number
@@ -22,10 +25,10 @@ interface Bindings {
 let bindings: Bindings | undefined
 let cached: { id: string; image: BeadImage } | undefined
 
-async function loadBindings(url: string): Promise<Bindings> {
+async function loadBindings(): Promise<Bindings> {
   if (bindings) return bindings
   try {
-    const module: Bindings = await import(/* @vite-ignore */ url)
+    const module: Bindings = await import(/* @vite-ignore */ bindingsUrl)
     await module.default()
     bindings = module
     return module
@@ -37,7 +40,7 @@ async function loadBindings(url: string): Promise<Bindings> {
 self.onmessage = async ({ data }: MessageEvent<ConversionMessage>) => {
   const identity = { taskId: data.taskId, workVersion: data.workVersion }
   try {
-    const wasm = await loadBindings(data.bindingsUrl)
+    const wasm = await loadBindings()
     if (data.pixels) {
       cached?.image.free()
       cached = undefined

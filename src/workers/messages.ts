@@ -21,7 +21,6 @@ export interface TaskIdentity {
 }
 
 export interface ConversionMessage extends ConversionOptions, TaskIdentity {
-  bindingsUrl: string
   imageId: string
   pixels?: { width: number; height: number; rgba: Uint8Array<ArrayBuffer> }
   rgb: Uint8Array<ArrayBuffer>
