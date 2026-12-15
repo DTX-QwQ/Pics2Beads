@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { saveFile } from '../platform/browser'
+import { saveFile } from '../platform/files'
 import { vSheen } from '../ui/sheen'
 import { exportFile, type ExportSheet } from '../render/patternExport'
 import WorkbenchIcon from './WorkbenchIcon.vue'
@@ -35,8 +35,8 @@ async function download(format: typeof formats[number]['id']) {
   try {
     const file = await exportFile(format, props.sheet, props.sourceName)
     if (id !== request || !dialog.value?.open) return
-    saveFile(file.blob, file.name)
-    dialog.value.close()
+    const saved = await saveFile(file.blob, file.name)
+    if (saved && id === request) dialog.value?.close()
   } catch (cause) {
     if (id !== request) return
     error.value = cause instanceof Error && cause.name === 'Error' ? cause.message : '导出失败，请刷新页面后重试。'

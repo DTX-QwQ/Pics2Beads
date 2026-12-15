@@ -6,7 +6,7 @@ export interface SourceImage {
   rgba: Uint8ClampedArray
 }
 
-function pickFile(accept: string): Promise<File | null> {
+export function pickFile(accept: string): Promise<File | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input')
     input.type = 'file'
@@ -29,18 +29,6 @@ function pickFile(accept: string): Promise<File | null> {
       reject(error)
     }
   })
-}
-
-export function pickImage(): Promise<File | null> {
-  return pickFile('image/*')
-}
-
-export function pickPaletteFile(): Promise<File | null> {
-  return pickFile('.json,application/json')
-}
-
-export function pickWorkFile(): Promise<File | null> {
-  return pickFile('.pics2beads.json,.json,application/json')
 }
 
 export function saveFile(blob: Blob, fileName: string): void {

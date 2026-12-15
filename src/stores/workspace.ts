@@ -119,7 +119,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       await saveCurrentWork(work, () => id === saveId)
       if (id === saveId) storageError.value = ''
     } catch {
-      if (id === saveId) storageError.value = '自动保存失败，请点击「保存作品」下载本地副本。'
+      if (id === saveId) storageError.value = '自动保存失败，请点击「保存作品」另存本地副本。'
     } finally {
       if (id === saveId) saving.value = false
     }

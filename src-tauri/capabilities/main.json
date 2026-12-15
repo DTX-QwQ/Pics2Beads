@@ -1,0 +1,11 @@
+{
+  "identifier": "main-files",
+  "description": "仅主窗口可通过系统对话框选择文件，读写由选择操作授权的文件。",
+  "windows": ["main"],
+  "permissions": [
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "fs:allow-read-file",
+    "fs:allow-write-file"
+  ]
+}

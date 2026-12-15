@@ -1,7 +1,7 @@
 import { createPattern, type Pattern } from '../models/pattern'
 import { defaultPitchMm } from '../models/dimensions'
 import type { CropRegion } from '../workers/messages'
-import { saveFile } from './browser'
+import { saveFile } from './files'
 
 /** IndexedDB stores the File directly. Only portable copies need Base64. */
 export interface SavedWork {
@@ -74,5 +74,5 @@ export async function saveWorkFile(work: SavedWork) {
   })
   const json = JSON.stringify({ ...fields, source: { name: source.name, type: source.type, base64 } })
   const stem = source.name.replace(/\.[^.]+$/, '') || '拼豆作品'
-  saveFile(new Blob([json], { type: 'application/json' }), `${stem}.pics2beads.json`)
+  return saveFile(new Blob([json], { type: 'application/json' }), `${stem}.pics2beads.json`)
 }

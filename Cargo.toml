@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/bead-core", "crates/bead-wasm"]
+members = ["crates/bead-core", "crates/bead-wasm", "src-tauri"]
 resolver = "2"
 
 [workspace.package]

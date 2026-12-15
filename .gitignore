@@ -2,6 +2,7 @@
 /dist/
 /target/
 /public/wasm/
+/src-tauri/gen/
 *.tsbuildinfo
 
 /AGENTS.md

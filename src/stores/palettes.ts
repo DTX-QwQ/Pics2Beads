@@ -2,7 +2,7 @@ import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import mard from '../data/mard-221.json'
 import { parsePaletteJson, validatePalette, type Palette } from '../models/pattern'
-import { pickPaletteFile } from '../platform/browser'
+import { pickPaletteFile } from '../platform/files'
 
 export const mardSource = mard.source
 const builtInPalette = validatePalette(mard)
@@ -53,7 +53,7 @@ export const usePalettesStore = defineStore('palettes', () => {
       selectedIndex.value = index
     } catch (cause) {
       if (action !== latestAction) return
-      if (!file) error.value = '未能打开文件选择窗口，请重试。'
+      if (!file) error.value = cause instanceof Error ? cause.message : '未能打开文件选择窗口，请重试。'
       else if (cause instanceof Error && !(cause instanceof DOMException)) {
         error.value = `「${file.name}」：${cause.message}`
       } else {

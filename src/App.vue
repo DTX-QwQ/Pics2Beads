@@ -12,7 +12,7 @@ import PatternCanvas from './components/PatternCanvas.vue'
 import PatternEditor from './components/PatternEditor.vue'
 import PreviewSplitter from './components/PreviewSplitter.vue'
 import WorkbenchIcon from './components/WorkbenchIcon.vue'
-import { pickImage, pickWorkFile } from './platform/browser'
+import { nativeApp, pickImage, pickWorkFile } from './platform/files'
 import { prepareOffline } from './platform/offline'
 import { saveWorkFile } from './platform/workFile'
 import { fullSizeCm } from './models/dimensions'
@@ -93,8 +93,8 @@ async function downloadWork() {
   workFileError.value = ''
   try {
     await saveWorkFile(work)
-  } catch {
-    workFileError.value = '无法保存作品，请检查原图是否可读和浏览器下载设置。'
+  } catch (cause) {
+    workFileError.value = nativeApp && cause instanceof Error ? cause.message : '无法保存作品，请检查原图是否可读和保存权限。'
   } finally {
     downloading.value = false
   }
@@ -130,8 +130,8 @@ async function chooseFile() {
   try {
     const file = await pickImage()
     if (file) await importImage(file)
-  } catch {
-    pickerError.value = '未能打开文件选择窗口。请重试，也可以把图片拖入画布。'
+  } catch (cause) {
+    pickerError.value = nativeApp && cause instanceof Error ? cause.message : '未能打开文件选择窗口，请重试。'
   }
 }
 
@@ -151,7 +151,7 @@ function preventFileNavigation(event: DragEvent) {
 }
 onMounted(() => {
   void workspace.restore()
-  if (import.meta.env.PROD && ['http:', 'https:'].includes(location.protocol)) {
+  if (!nativeApp && import.meta.env.PROD && ['http:', 'https:'].includes(location.protocol)) {
     offlineStatus.value = '正在缓存…'
     prepareOffline().then(
       () => { offlineStatus.value = '可离线使用' },
@@ -183,7 +183,7 @@ onUnmounted(() => {
       <div class="work-actions" role="group" aria-label="作品文件">
         <span class="local-status" role="status"
           :class="{ pending: pendingUpdate, failed: pattern && workspace.storageError && !pendingUpdate }"
-          :title="pendingUpdate ? '保存和导出仍使用已确认的图纸' : '当前图纸仅自动保存在此浏览器中'">
+          :title="pendingUpdate ? '保存和导出仍使用已确认的图纸' : '当前图纸仅自动保存在本机工作台中'">
           <i aria-hidden="true"></i>
           <a v-if="workspace.reviewNeeded" href="#review" title="查看重算预览" :aria-label="workStatus + '，查看重算预览'">{{ workStatus }}</a>
           <template v-else>{{ workStatus }}</template>
@@ -193,7 +193,7 @@ onUnmounted(() => {
         </button>
         <button v-if="pattern" type="button" class="view-button" :disabled="downloading || busy"
           :aria-label="downloading ? '保存中…' : '保存作品'"
-          title="下载已确认的图纸、色卡和原图" @click="downloadWork">
+          title="另存已确认的图纸、色卡和原图" @click="downloadWork">
           <WorkbenchIcon name="save" :size="17" /><span>{{ downloading ? '保存中…' : '保存作品' }}</span>
         </button>
         <ExportDialog v-if="pattern && materials" :disabled="busy" :pending="workspace.pendingUpdate"
