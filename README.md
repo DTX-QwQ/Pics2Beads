@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-第十阶段已接入 Tauri 2。Web/PWA 和 Windows 已实测导入、转换、编辑、保存重开和导出。macOS、Linux、Android、iOS 需要在相应环境复测，详见[各平台构建和验收记录](docs/tauri.md)。网页首次在线缓存完成后可离线重开。原生包随附工作台和转换资源。
+第十阶段已接入 Tauri 2。Web/PWA、Windows 和 Android 16 模拟器已实测导入、转换、编辑、保存重开和导出。Android 已构建 ARM64 与 x86_64 双架构 APK，ARM64 真机、macOS、Linux 和 iOS 仍需实机验证。详见[各平台构建和验收记录](docs/tauri.md)。网页首次在线缓存完成后可离线重开。原生包随附工作台和转换资源。
 
 首次导入时图纸默认宽 65 格，高度按原图比例取整，最多用 32 色。默认使用「色块聚类 · 保留线条」，也可切换为「面积均色」。旧作品缺少模式字段时沿用面积均色和已存矩阵。可以按裁剪区比例选格数，或解锁比例后分别输入宽高。格距初始为 2.6 mm，单独调整格距只更新尺寸标注。Web Worker 复用已解码的原图，通过本地 WASM 调用 Rust 核心。当前作品的原图、色卡快照、参数和矩阵保存在本机 IndexedDB，刷新后可继续使用。
 
@@ -32,6 +32,8 @@ pnpm dev
 按 [Tauri 平台依赖说明](https://v2.tauri.app/start/prerequisites/) 配置本机工具链。Windows 需要 MSVC 桌面 C++ 工具和 WebView2。安装项目依赖后，在根目录运行 `pnpm tauri dev`。退出开发版后运行 `pnpm tauri build`，Windows 可直接运行 `target/release/pics2-beads.exe`，中文安装包位于 `target/release/bundle/nsis/`。
 
 开发和发布钩子分别复用 `pnpm dev` 和 `pnpm build`，无需单独启动 Vite。原生窗口使用系统文件选择器，浏览器继续使用上传和下载入口。移动端首次构建需要初始化平台工程，见[移动端命令](docs/tauri.md#移动端)。
+
+Android 初始化后，运行 `pnpm tauri android build --debug --apk --target aarch64 x86_64` 构建可安装的双架构调试包。打开「导入图片」可选系统相册里的图片，也可从相册菜单进入「文件」浏览本机目录。需要保留原文件名时建议用「文件」，部分相册只提供编号文件名。
 
 ### 离线使用与安装
 

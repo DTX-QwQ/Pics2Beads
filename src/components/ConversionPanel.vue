@@ -48,6 +48,34 @@ function editCustomLimit(event: Event) {
   updateLimit()
 }
 
+// Android can send a range input at touch-down, before it recognises a vertical scroll.
+let radiusTouch: { id: number; x: number; y: number; value: number } | null = null
+
+function trackRadiusTouch(event: PointerEvent) {
+  if (event.type === 'pointerdown' && event.pointerType === 'touch' && event.isPrimary) {
+    radiusTouch = { id: event.pointerId, x: event.clientX, y: event.clientY, value: workspace.mergeRadius }
+    return
+  }
+  if (radiusTouch?.id !== event.pointerId) return
+  if (event.type === 'pointermove') {
+    const dx = Math.abs(event.clientX - radiusTouch.x)
+    if (dx < 5 || dx <= Math.abs(event.clientY - radiusTouch.y)) return
+  }
+  if (event.type !== 'pointercancel') workspace.mergeRadius = radiusTouch.value
+  radiusTouch = null
+}
+
+function inputRadius(event: Event) {
+  const slider = event.currentTarget as HTMLInputElement
+  if (radiusTouch) {
+    radiusTouch.value = slider.valueAsNumber
+    slider.valueAsNumber = workspace.mergeRadius
+    return
+  }
+  adjustingRadius.value = true
+  workspace.mergeRadius = slider.valueAsNumber
+}
+
 // Keep the original arrow-key increment. Shift + arrow uses the range's fine step.
 function stepRadius(event: KeyboardEvent) {
   if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return
@@ -133,9 +161,11 @@ async function locate(id: string) {
             <div class="radius-readout">
               <label for="merge-radius">合并半径</label><output for="merge-radius">{{ workspace.mergeRadius.toFixed(4) }}</output>
             </div>
-            <input id="merge-radius" v-model.number="workspace.mergeRadius" type="range" :min="radiusMin" :max="radiusMax" step="0.0001"
+            <input id="merge-radius" :value="workspace.mergeRadius" type="range" :min="radiusMin" :max="radiusMax" step="0.0001"
               :style="{ '--fill': radiusFill }" @keydown="stepRadius"
-              @input="adjustingRadius = true" @change="adjustingRadius = false"
+              @pointerdown="trackRadiusTouch" @pointermove="trackRadiusTouch"
+              @pointerup="trackRadiusTouch" @pointercancel="trackRadiusTouch"
+              @input="inputRadius" @change="adjustingRadius = false"
               @lostpointercapture="adjustingRadius = false" @blur="adjustingRadius = false"
               aria-describedby="radius-hints" />
             <div id="radius-hints" class="range-labels"><span>保留更多近色</span><span>合并更多近色</span></div>

@@ -444,6 +444,8 @@ main { padding: var(--gap); }
   main:not(.has-result) .inspector:not(.collapsed) { height: clamp(200px, min(52dvh, 100dvh - 298px), 520px); }
   .has-result .desk { grid-template-rows: auto auto; }
   .has-result .inspector { position: static; height: auto; }
+  /* Below the canvas the tabs expand to fit their content. Let swipes scroll the page. */
+  .has-result .inspector [role=tabpanel] { overflow-y: visible; overscroll-behavior: auto; }
 }
 @media (pointer: coarse) {
   .material-ink { min-height: 40px; }

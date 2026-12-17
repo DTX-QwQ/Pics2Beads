@@ -51,6 +51,12 @@ export async function saveFile(blob: Blob, name: string): Promise<boolean> {
     })
     if (path === null) return false
     await writeFile(path, new Uint8Array(await blob.arrayBuffer()))
+    if (import.meta.env.VITE_ANDROID === 'true' && path.startsWith('content://com.android.providers.downloads.documents/document/')) {
+      // The Downloads provider samples the length when plugin-fs detaches its
+      // descriptor, before Rust writes the bytes. Reopen without truncating so
+      // Files sees the completed size. Some providers disallow append.
+      await writeFile(path, new Uint8Array(), { append: true, create: false }).catch(() => {})
+    }
     return true
   } catch {
     throw new Error('保存失败，请检查剩余空间和写入权限，或换个位置重试。')

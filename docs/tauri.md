@@ -2,9 +2,9 @@
 
 网页与原生应用共用 Vue 工作台、转换 Worker 和 Rust 编译的 WASM。原生包内嵌 `dist/`，从包内加载色卡、字体和转换模块。只有 Web 生产版注册离线缓存。浏览器、开发窗口与发布版各自保存当前作品，跨端请用「保存作品」和「打开作品」传递 `.pics2beads.json`。
 
-## 2026-12-15 实测范围
+## 实测范围
 
-本机为 Windows x64，系统版本 10.0.26300。使用 Node.js 26.14.0、pnpm 12.25.1、Rust 1.100.1、Tauri CLI 2.13.1。所有样图均来自本地。
+本机为 Windows x64，系统版本 10.0.26300。使用 Node.js 26.14.0、pnpm 12.25.1、Rust 1.100.1、Tauri CLI 2.13.1。Web 和 Windows 交互记录来自 2026-12-15，Android 记录来自 2026-12-16。所有样图均来自本地。
 
 | 平台 | 编译 | 启动 | 实际导图、编辑与导出 |
 | --- | --- | --- | --- |
@@ -12,10 +12,10 @@
 | Windows x64 | 调试版、发布版和 NSIS 安装包构建通过 | 开发窗口和独立 EXE 均启动，WebView2 158.0.4370.61，关闭进程再开恢复成功 | 两个版本均通过系统对话框导图、导入色卡、编辑、保存、重开和三种导出 |
 | macOS | 未编译，缺 macOS 和 Xcode 命令行工具 | 未启动 | 未验证 |
 | Linux | 未编译，WSL Ubuntu 启动报 `HCS_E_HYPERV_NOT_INSTALLED` | 未启动 | 未验证 |
-| Android | 初始化停在缺少 NDK，已装 SDK 34/35 | 未启动，ADB 无设备，无可用 AVD | 未验证 |
+| Android | ARM64 和 x86_64 双架构调试、发布 APK 均构建成功 | Android 16 x86_64 模拟器，WebView 133.0.6943.137，调试版与本地测试签名的发布版均启动 | 相册和文件导图、色卡、转换、编辑、保存重开、PNG/PDF/CSV 通过。飞行模式下复测发布版。未连接 ARM64 真机 |
 | iOS | 未编译，缺 macOS、完整 Xcode 和 iOS SDK | 未启动 | 未验证 |
 
-Windows 实测直接运行 EXE。NSIS 安装包未签名，未执行安装或卸载。Web 测试使用浏览器窗口和模拟触屏视口，未安装独立 PWA。文件 URI 自动化测试模拟了原生调用返回值，移动端仍需真机或模拟器验收。
+Windows 实测直接运行 EXE。NSIS 安装包未签名，未执行安装或卸载。Web 测试使用浏览器窗口和模拟触屏视口，未安装独立 PWA。文件 URI 单元测试模拟了原生调用返回值，Android 另用 ADB 在模拟器操作系统选择器并取回导出文件核对。
 
 ## 构建
 
@@ -32,7 +32,7 @@ node --test tests/offline.test.mjs crates/bead-wasm/tests/bindings.test.mjs
 pnpm preview --host 127.0.0.1 --port 5341 --strictPort
 ```
 
-本次模型、编辑、文件与导出测试 36 项，核心测试 58 项（含文档测试），WASM 和离线测试 8 项，全部通过。打开 <http://127.0.0.1:5341/>，等「可离线使用」出现。用同一浏览器配置重新打开此地址验证离线缓存。
+本次模型、编辑、文件与导出测试 38 项，核心测试 58 项（含文档测试），WASM 和离线测试 8 项，全部通过。打开 <http://127.0.0.1:5341/>，等「可离线使用」出现。用同一浏览器配置重新打开此地址验证离线缓存。若端口不可用，换用空闲端口。
 
 ### 桌面端
 
@@ -52,13 +52,61 @@ Windows 的 `pnpm tauri dev` 和 `pnpm tauri dev --no-watch` 都启动成功。�
 
 ### 移动端
 
-Android 需 JDK、Android SDK、NDK、平台工具及设备或模拟器。配置 `JAVA_HOME`、`ANDROID_HOME` 和指向具体 NDK 版本目录的 `NDK_HOME`。下例构建 ARM64 调试 APK，x86_64 模拟器可将目标改成 `x86_64`。
+#### Android
+
+安装 Android Studio，在 SDK Manager 中安装 Android SDK Platform 36、37.0、Build-Tools 36.0.0、37.0.0、Platform-Tools 和 NDK (Side by side)。本项目锁定的 Tauri CLI 生成的应用使用 API 37，Tauri 库还需要 API 36。Windows 需要能创建符号链接，例如开启开发人员模式。真机开启 USB 调试，或在 Device Manager 创建 x86_64 模拟器。
+
+在项目根目录执行。下面的 PowerShell 路径仅为本机示例，可按实际安装位置调整。
+
+```powershell
+$env:ANDROID_HOME = 'D:\Android-Studio-SDK'
+$env:Path = "$env:ANDROID_HOME\platform-tools;$env:ANDROID_HOME\emulator;$env:Path"
+pnpm install --frozen-lockfile
+rustup target add aarch64-linux-android x86_64-linux-android
+pnpm tauri android init --ci --skip-targets-install
+pnpm tauri android build --debug --apk --target aarch64 x86_64
+adb devices -l
+adb install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
+adb shell am start -W -n io.github.dtxqwq.pics2beads/.MainActivity
+```
+
+首次生成工程才需要 `init`。只连接一台设备时可以直接执行上述 ADB 命令，多台设备请给 `adb` 加上 `-s 设备序列号`。只需手机包时使用 `--target aarch64`，只需模拟器包时使用 `--target x86_64`。调试 APK 已内嵌生产前端和 WASM，安装后不需要运行 Vite。
+
+`pnpm tauri` 通过 [项目入口](../scripts/tauri.mjs) 调用本地 CLI。Android 构建优先使用已有的 `JAVA_HOME` 和 `NDK_HOME`，未指定时在 Windows 尝试 Android Studio 自带的 JBR，并在 SDK 的 `ndk` 下查找已装版本。若 Windows 仓库路径含中文，默认将 Cargo 输出放在 `%LOCALAPPDATA%\Pics2Beads\target`，避开 NDK 链接器的路径编码问题。如果该路径也含中文，请将 `CARGO_TARGET_DIR` 设为纯英文绝对路径。以上设置仅对构建进程生效。
+
+Android 工程的 `src-tauri/gen/` 是生成目录。在 `pnpm tauri android init` 后及 `build`、`dev`、`open` 前，入口会把 [应用名称与原生窗口代码](../src-tauri/android/) 和 [Android 图标](../src-tauri/icons/android/) 同步到生成工程。请修改这些源文件，避免重新初始化时丢失改动。Android 系统负责提供状态栏、导航栏、刘海和软键盘的可用边界。系统返回键优先按网页弹窗的取消逻辑处理。
+
+调试开发和生成未签名发布包可分别运行以下命令。发布前需用自己的发行密钥签名。
 
 ```sh
-pnpm tauri android init
 pnpm tauri android dev
-pnpm tauri android build --debug --apk --target aarch64
+pnpm tauri android build --apk --target aarch64 x86_64
 ```
+
+本机复测使用 Android Studio 默认安装目录、JDK 22.0.1、NDK 30.0.16248370 和 Gradle 9.9.2。以下命令使用构建调试包时生成的 Android 默认调试证书，给发布版的副本签名，仅供本机测试。保留原始未签名包。若要在其他机器重现，按本机配置替换构建工具版本与证书路径。
+
+```powershell
+$bt = "$env:ANDROID_HOME\build-tools\37.0.0"
+$apk = 'src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk'
+$test = 'target/android/Pics2Beads-0.1.0-android-test.apk'
+New-Item -ItemType Directory -Force target/android | Out-Null
+& "$bt\apksigner.bat" sign --ks "$HOME\.android\debug.keystore" --ks-key-alias androiddebugkey --out $test $apk
+& "$bt\apksigner.bat" verify -v $test
+& "$bt\zipalign.exe" -c -P 16 -v 4 $test
+& "$bt\aapt.exe" dump badging $test | Select-String 'application-label:|native-code|targetSdkVersion'
+adb install -r --no-incremental $test
+adb shell am start -W -n io.github.dtxqwq.pics2beads/.MainActivity
+```
+
+**Android 16 验收记录**
+
+- 模拟器为 Pixel 6 配置的 `Pics2Beads_API36`，使用 `system-images;android-36;default;x86_64`。可在 Device Manager 启动，或在 PowerShell 运行 `emulator.exe -avd Pics2Beads_API36`。安装包包含 `arm64-v8a` 和 `x86_64`，最低 API 24，目标 API 37。测试签名 v2、v3 和 16 KB 对齐检查均通过。实际运行的 ABI 仅为 x86_64。构建日志包含上游 Gradle 和 Java 弃用警告。
+- 用 `adb push tests/fixtures/红蓝对半.png /sdcard/Download/` 将样图放进模拟器，色卡和作品同理。照片选择器可能提供编号文件名。点菜单里的「浏览」可从「下载」选择原名文件。通过系统文件选择器保存作品及 PNG、PDF、CSV。未请求全盘存储权限。选择「取消」后当前图纸及已有文件不变。
+- 飞行模式下重开、转换、编辑和导出通过。按下方步骤核对 52 × 39 红蓝矩阵、PNG 格色、PDF 色块及 CSV，均为红蓝各 1,014 颗。改成 5 mm 后作品矩阵哈希不变。竖图选 52 格得到 39 × 52 格，解锁后 29 × 16 格 PNG 上下各 232 颗。全空图 PDF 显示「暂无用豆」，CSV 只有表头。
+- 2 × 2 图补豆、撤销、重做、保存重开，结果为红蓝各 2 颗。旧作品校正格距后为 1 × 1 cm，矩阵仍为 `[1,2,1,2]`。越界作品定位到第 1 行第 2 列，未替换当前作品。
+- 竖屏 390 × 844 dp，展开色卡和导出弹窗，检查系统栏不遮挡按钮。旋转后工作台切换为左右两栏。四条近色色带每色 507 颗，最多用 2 色时放大可看清 001 和 004。擦除一格后，作品、PNG、PDF 和 CSV 对应 001 为 1,013 颗，004 为 1,014 颗。新保存作品在「下载」列表显示 6.08 kB，取回核对为 6,083 字节，能重开。
+
+#### iOS
 
 iOS 需 Mac、完整 Xcode、CocoaPods、相应 Rust 目标和模拟器或设备。真机和分发构建还需配置开发团队及签名。Vite 在移动调试时读取 CLI 提供的 `TAURI_DEV_HOST`，详见[移动端开发说明](https://v2.tauri.app/develop/)。
 
@@ -68,7 +116,7 @@ pnpm tauri ios dev
 pnpm tauri ios build
 ```
 
-首次执行相应的 `init` 生成本机工程。`src-tauri/gen/` 未纳入版本控制。系统选择器返回的路径或 URI 原样交给文件插件，展示名与写入位置分开处理。主窗口只声明打开、保存对话框和文件读写权限，没有配置全盘路径通配符。移动端复测时还要检查在「文件」中选图、取消、保存到文档提供方，以及从该位置重开作品。
+首次执行 `init` 生成本机工程。iOS 仍需验证在「文件」中选图、取消、保存到文档提供方，以及从该位置重开作品。
 
 ## 对照步骤与结果
 

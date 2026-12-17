@@ -7,3 +7,26 @@
 
 /AGENTS.md
 /CODEX_PHASE_PROMPTS.md
+
+/.codex-attachments/
+/CODEX_CLUSTER_OUTLINE_PROMPT.md
+
+# Local signing credentials and environment
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.cer
+*.der
+*.mobileprovision
+*.p8
+key.properties
+keystore.properties
+signing.properties
+local.properties
+.env
+.env.*
+!.env.example
