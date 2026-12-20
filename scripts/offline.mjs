@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** @returns {import('vite').Plugin} */
@@ -18,7 +18,10 @@ export function offline() {
       return { define: { 'import.meta.env.WASM_DIR': JSON.stringify(wasmDir) } }
     },
     writeBundle({ dir }) {
-      renameSync(join(dir, 'wasm'), join(dir, wasmDir))
+      // Windows can deny a directory rename while a generated file is open.
+      const source = join(dir, 'wasm')
+      cpSync(source, join(dir, wasmDir), { recursive: true })
+      rmSync(source, { recursive: true, maxRetries: 5, retryDelay: 100 })
       const files = readdirSync(dir, { recursive: true })
         .map(path => path.replaceAll('\\', '/'))
         .filter(path => /\.(html|js|css|wasm|woff2|ttf|svg|png|webmanifest|txt)$/.test(path) && path !== 'sw.js')
