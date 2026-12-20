@@ -52,6 +52,11 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const edited = ref(false)
   const reviewNeeded = ref(false)
   const pattern = computed(() => current.value?.pattern ?? null)
+  // The input may already refer to another crop or file awaiting confirmation.
+  const patternOriginal = computed(() => {
+    const revision = current.value
+    return revision && { image: revision.source.image, crop: revision.crop }
+  })
   const sourceName = computed(() => current.value?.source.file.name)
   const candidatePattern = computed(() => candidate.value?.pattern ?? null)
   const materials = computed(() => pattern.value ? countMaterials(pattern.value) : null)
@@ -495,7 +500,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   return {
     source, busy, error, storageError, saving, importFile, restore, snapshot, mode, mergeRadius, protectLines, edgeEnhancement, maxColors,
     dither, cleanup, fixSpurs, gridSize, setGrid, aspectLocked, lockAspect, crop, setCrop, pitchMm, pitchEstimated, setPitch,
-    pattern, materials, hasGenerated, converting, convertError, generate, sourceName, invalidSize, pendingUpdate,
+    pattern, patternOriginal, materials, hasGenerated, converting, convertError, generate, sourceName, invalidSize, pendingUpdate,
     candidatePattern, edited, reviewNeeded, keepCurrent, acceptCandidate, applyEditedMatrix,
     tool, strokeMode, brushIndex, selectInk, beginStroke, cancelStroke, finishStroke, canUndo, canRedo, undo, redo, editFeedback,
     colorOptions, selectedMaterialIndex, previewIndex, highlightIndex, replaceMaterial, colorConflict, resolveColorConflict,

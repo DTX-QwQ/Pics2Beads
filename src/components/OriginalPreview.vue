@@ -72,7 +72,6 @@ watch(() => props.crop, () => zoom())
       <span v-if="cropped">已裁剪</span>
     </span>
     <div class="view-controls">
-      <slot />
       <div class="zoom-controls" role="group" aria-label="原图缩放">
         <button class="icon-button" type="button" aria-label="缩小" title="缩小" :disabled="scale <= minScale" @click="zoom(scale / 1.25)">
           <WorkbenchIcon name="minus" :size="16" />

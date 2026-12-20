@@ -1,8 +1,39 @@
 import type { Pattern } from '../models/pattern'
+import type { Grid } from '../models/dimensions'
+import type { CropRegion } from '../workers/messages'
 
 export { defaultPitchMm, fullSizeCm } from '../models/dimensions'
 export const cellSize = 32
 export const canvasFont = '"Bead Chart Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
+
+let checkerboard: CanvasPattern | string | undefined
+
+function transparencyFill(context: CanvasRenderingContext2D) {
+  const tile = context.canvas.ownerDocument.createElement('canvas')
+  tile.width = tile.height = 16
+  const pen = tile.getContext('2d')
+  if (!pen) return '#fff'
+  pen.fillStyle = '#fff'
+  pen.fillRect(0, 0, 16, 16)
+  pen.fillStyle = '#e4e3e9'
+  pen.fillRect(0, 0, 8, 8)
+  pen.fillRect(8, 8, 8, 8)
+  return context.createPattern(tile, 'repeat') ?? '#fff'
+}
+
+/** The editor already translated the origin to the top left of the sheet. */
+export function paintOriginal(context: CanvasRenderingContext2D, grid: Grid, cell: number,
+  { image, crop }: { image: HTMLImageElement; crop: CropRegion }) {
+  // Both axes follow the sampled grid, including rounding and unlocked aspect ratios.
+  const width = grid.width * cell, height = grid.height * cell
+  context.save()
+  checkerboard ??= transparencyFill(context)
+  context.fillStyle = checkerboard
+  context.fillRect(0, 0, width, height)
+  context.imageSmoothingEnabled = Math.min(width / crop.width, height / crop.height) < 3
+  context.drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height)
+  context.restore()
+}
 
 export function labelColor(hex: string): string {
   const [r, g, b] = [1, 3, 5].map(offset => {

@@ -3,15 +3,18 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import type { EditorTool } from '../models/editing'
 import { anchoredView, cellAt, fitGrid, gridPoint, LassoSelection, traceCells, type GridView, type Point } from '../models/gridViewport'
 import type { Pattern } from '../models/pattern'
-import { cellSize, paintGrid } from '../render/patternCanvas'
+import { cellSize, paintGrid, paintOriginal } from '../render/patternCanvas'
 import { useWorkspaceStore } from '../stores/workspace'
 import ColorLimitDialog from './ColorLimitDialog.vue'
 import EditorToolbar from './EditorToolbar.vue'
 import WorkbenchIcon from './WorkbenchIcon.vue'
 
 const props = defineProps<{ pattern: Pattern; majorGridLines: boolean }>()
+const viewOriginal = defineModel<boolean>('viewOriginal', { required: true })
 const emit = defineEmits<{ inspectMaterial: [index: number] }>()
 const workspace = useWorkspaceStore()
+const original = computed(() => viewOriginal.value ? workspace.patternOriginal : null)
+const activeTool = computed(() => viewOriginal.value ? 'pan' : workspace.tool)
 const canvas = ref<HTMLCanvasElement>()
 const viewport = shallowRef({ width: 0, height: 0 })
 const view = shallowRef<GridView>({ left: 0, top: 0, cell: cellSize })
@@ -34,6 +37,12 @@ let observer: ResizeObserver
 let frame = 0
 let mounted = false
 
+const originalInfo = computed(() => {
+  if (!original.value) return
+  const { image, crop } = original.value
+  const cropped = crop.width !== image.naturalWidth || crop.height !== image.naturalHeight
+  return (cropped ? '已裁剪 · ' : '') + `原图 ${image.naturalWidth} × ${image.naturalHeight} px`
+})
 const readout = computed(() => {
   if (lassoCount.value !== null) {
     if (!lassoCount.value) return '拖入图纸开始圈选'
@@ -73,7 +82,16 @@ function zoom(cell: number, at = { x: viewport.value.width / 2, y: viewport.valu
   moveView(anchoredView(view.value, at, at, Math.min(maxCell, Math.max(minCell.value, cell))))
 }
 
-function showCodes() { zoom(Math.max(cellSize, view.value.cell)) }
+function selectTool(tool: EditorTool) {
+  if (viewOriginal.value && tool === 'pan') return
+  viewOriginal.value = false
+  workspace.tool = tool
+}
+
+function showCodes() {
+  viewOriginal.value = false
+  zoom(Math.max(cellSize, view.value.cell))
+}
 defineExpose({ showCodes })
 
 function measure() {
@@ -121,6 +139,10 @@ function draw() {
   ctx.setTransform(el.width / width, 0, 0, el.height / height, 0, 0)
   ctx.clearRect(0, 0, width, height)
   ctx.translate(left, top)
+  if (original.value) {
+    paintOriginal(ctx, props.pattern, cell, original.value)
+    return
+  }
   ctx.save()
   ctx.scale(cell / cellSize, cell / cellSize)
   paintGrid(ctx, props.pattern, cell >= 24, props.majorGridLines, {
@@ -189,7 +211,7 @@ function down(event: PointerEvent) {
   el.setPointerCapture(event.pointerId)
   const point = localPoint(event)
   pointerPositions.set(event.pointerId, point)
-  if (pointerPositions.size > 1 || workspace.tool === 'pan' || event.button === 1) {
+  if (pointerPositions.size > 1 || activeTool.value === 'pan' || event.button === 1) {
     startNavigation()
     return
   }
@@ -213,7 +235,7 @@ function move(event: PointerEvent) {
   const point = localPoint(event)
   const grid = gridPoint(view.value, point)
   if (!pointerPositions.has(event.pointerId)) {
-    if (!pointerPositions.size && event.pointerType !== 'touch') cursor.value = cellAt(grid, props.pattern)
+    if (!viewOriginal.value && !pointerPositions.size && event.pointerType !== 'touch') cursor.value = cellAt(grid, props.pattern)
     return
   }
   pointerPositions.set(event.pointerId, point)
@@ -267,7 +289,7 @@ function wheel(event: WheelEvent) {
   const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.value.height : 1)
   const point = localPoint(event)
   zoom(view.value.cell * Math.exp(-pixels * 0.002), point)
-  cursor.value = cellAt(gridPoint(view.value, point), props.pattern)
+  if (!viewOriginal.value) cursor.value = cellAt(gridPoint(view.value, point), props.pattern)
 }
 
 function keydown(event: KeyboardEvent) {
@@ -283,12 +305,15 @@ function keydown(event: KeyboardEvent) {
   if (event.ctrlKey || event.metaKey) {
     if (key !== 'z' && key !== 'y') return
     event.preventDefault()
-    if (key === 'y' || event.shiftKey) workspace.redo()
+    const redo = key === 'y' || event.shiftKey
+    if (redo ? !workspace.canRedo : !workspace.canUndo) return
+    viewOriginal.value = false
+    if (redo) workspace.redo()
     else workspace.undo()
     return
   }
   const keys: Record<string, EditorTool> = { v: 'pointer', b: 'brush', e: 'eraser', i: 'picker', h: 'pan' }
-  if (keys[key]) { workspace.tool = keys[key]; return }
+  if (keys[key]) { selectTool(keys[key]); return }
   if (target !== canvas.value) return
   if (key === '+' || key === '=' || key === '-') {
     event.preventDefault()
@@ -298,6 +323,7 @@ function keydown(event: KeyboardEvent) {
   const point = cursor.value ?? { x: 0, y: 0 }
   if (key === 'enter' || key === ' ') {
     event.preventDefault()
+    if (viewOriginal.value) return
     cursor.value = point
     if (workspace.tool === 'picker' || workspace.tool === 'pointer') pick(point)
     else if (workspace.tool !== 'pan') {
@@ -311,6 +337,11 @@ function keydown(event: KeyboardEvent) {
   const delta = arrows[key]
   if (!delta) return
   event.preventDefault()
+  if (viewOriginal.value) {
+    const { left, top, cell } = view.value
+    moveView({ cell, left: left - delta.x * cell, top: top - delta.y * cell })
+    return
+  }
   const next = cellAt({ x: point.x + delta.x, y: point.y + delta.y }, props.pattern)
   if (!next) return
   cursor.value = next
@@ -321,6 +352,12 @@ function keydown(event: KeyboardEvent) {
   if (shiftX || shiftY) moveView({ cell, left: left + shiftX, top: top + shiftY })
 }
 
+watch(viewOriginal, () => {
+  // A comparison is only a change of paint, never a new viewport or a brush stroke.
+  pointerPositions.clear()
+  cursor.value = null
+  discardGesture()
+}, { flush: 'sync' })
 watch([() => props.pattern.width, () => props.pattern.height], () => {
   cursor.value = null
   fit()
@@ -350,22 +387,23 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <EditorToolbar />
+  <EditorToolbar :active-tool="activeTool" @select-tool="selectTool" @edit="viewOriginal = false" />
   <div class="mat editor-mat">
     <div class="ruler-origin" aria-hidden="true"><i></i></div>
     <div class="ruler ruler-top" aria-hidden="true"></div><div class="ruler ruler-left" aria-hidden="true"></div>
-    <div class="editor-viewport" :data-tool="workspace.tool">
+    <div class="editor-viewport" :data-tool="activeTool">
       <canvas ref="canvas" class="editing-canvas" tabindex="0" role="group"
-        :aria-label="`${pattern.width} 列、${pattern.height} 行的拼豆图纸编辑画布`" aria-describedby="grid-keyboard"
-        @focus="canvas?.matches(':focus-visible') && !cursor && (cursor = { x: 0, y: 0 })"
+        :aria-label="viewOriginal ? '当前图纸的原图对照' : `${pattern.width} 列、${pattern.height} 行的拼豆图纸编辑画布`" aria-describedby="grid-keyboard"
+        @focus="!viewOriginal && canvas?.matches(':focus-visible') && !cursor && (cursor = { x: 0, y: 0 })"
         @pointerdown="down" @pointermove="move" @pointerup="up($event)" @pointercancel="up($event, true)"
         @lostpointercapture="up($event, true)" @pointerleave="!pointerPositions.size && (cursor = null)" @wheel.prevent="wheel" />
     </div>
   </div>
   <div class="editor-navigation">
     <div class="editor-readouts">
-      <span class="cell-readout" :title="readout || undefined">
-        <template v-if="readout">{{ readout }}</template>
+      <span class="cell-readout" :title="originalInfo || readout || undefined">
+        <template v-if="originalInfo">拖动平移<span class="original-info"> · {{ originalInfo }}</span></template>
+        <template v-else-if="readout">{{ readout }}</template>
         <template v-else><span class="pointer-copy">{{ toolHint || '滚轮缩放' }}</span><span class="touch-copy">{{ touchHint }} · 双指缩放</span></template>
       </span>
       <output class="edit-feedback" aria-label="本次用量变化" :title="workspace.editFeedback">{{ workspace.editFeedback }}</output>
@@ -377,7 +415,10 @@ onUnmounted(() => {
       <button class="icon-button fit-button" type="button" aria-label="适应画布" title="适应画布" @click="fit"><WorkbenchIcon name="frame" :size="16" /></button>
     </div>
   </div>
-  <span id="grid-keyboard" class="sr-only">方向键选格，回车在当前格应用工具。V 指针，B 画笔，E 橡皮，I 取色，H 平移。Esc 取消圈选。</span>
+  <span id="grid-keyboard" class="sr-only">
+    <template v-if="viewOriginal">方向键平移，加减键缩放。选择编辑工具可返回图纸。</template>
+    <template v-else>方向键选格，回车在当前格应用工具。V 指针，B 画笔，E 橡皮，I 取色，H 平移。Esc 取消圈选。</template>
+  </span>
   <p v-if="error" class="error-note" role="alert">{{ error }}</p>
   <ColorLimitDialog v-if="workspace.colorConflict" />
 </template>

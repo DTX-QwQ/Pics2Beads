@@ -235,8 +235,8 @@ onUnmounted(() => {
             </div>
           </header>
           <div class="canvas-area">
-            <template v-if="viewingGrid && pattern">
-              <PatternEditor ref="editor" :pattern="pattern" :major-grid-lines="majorGridLines"
+            <template v-if="pattern">
+              <PatternEditor ref="editor" v-model:view-original="viewOriginal" :pattern="pattern" :major-grid-lines="majorGridLines"
                 @inspect-material="toggleMaterial($event, 'pointer')" />
               <footer class="canvas-footer">
                 <span class="canvas-status" role="status">{{ pattern.width }} × {{ pattern.height }} 格 · 满幅约
@@ -245,8 +245,9 @@ onUnmounted(() => {
                   <label class="view-button grid-guide-switch" title="同时应用于预览和导出的 PNG、PDF 图纸">
                     <input v-model="majorGridLines" type="checkbox" />每 5 格加粗网格线
                   </label>
-                  <button type="button" class="view-button" @click="togglePreview">
-                    <WorkbenchIcon name="image" :size="14" />查看原图
+                  <button type="button" class="view-button compare-button" :class="{ comparing: viewOriginal }"
+                    :title="viewOriginal ? '在当前位置查看图纸' : '在当前位置对照图纸使用的原图'" @click="togglePreview">
+                    <WorkbenchIcon :name="viewOriginal ? 'grid' : 'image'" :size="14" />{{ viewOriginal ? '查看图纸' : '查看原图' }}
                   </button>
                   <button type="button" class="view-button" @click="editor?.showCodes()">
                     <WorkbenchIcon name="grid" :size="14" />查看色号
@@ -254,15 +255,11 @@ onUnmounted(() => {
                 </div>
               </footer>
             </template>
-            <OriginalPreview v-else-if="workspace.crop" :key="source.previewUrl" :source="source" :crop="workspace.crop">
-              <button v-if="pattern" type="button" class="view-button" @click="togglePreview">
-                <WorkbenchIcon name="grid" :size="14" />查看图纸
-              </button>
-            </OriginalPreview>
+            <OriginalPreview v-else-if="workspace.crop" :key="source.previewUrl" :source="source" :crop="workspace.crop" />
           </div>
           <p v-if="notice" class="error-note" role="alert"><WorkbenchIcon name="warning" :size="17" />{{ notice }}</p>
         </section>
-        <PreviewSplitter v-if="viewingGrid && materials?.actualColors" v-model="previewShare" @reset="previewShare = defaultPreviewShare" />
+        <PreviewSplitter v-if="materials?.actualColors" v-model="previewShare" @reset="previewShare = defaultPreviewShare" />
         <MaterialList v-if="materials && pattern" :pattern="pattern" :usage="materials" @toggle-material="toggleMaterial" />
       </div>
 
@@ -290,4 +287,6 @@ onUnmounted(() => {
 <style scoped>
 .grid-guide-switch { cursor: pointer; }
 .grid-guide-switch input { margin: 0; width: 15px; height: 15px; accent-color: var(--accent); }
+.compare-button { white-space: nowrap; }
+.compare-button.comparing { color: var(--active-ink); background: var(--tint); box-shadow: var(--glass-edge); }
 </style>

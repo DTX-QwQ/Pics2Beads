@@ -1,6 +1,8 @@
 export interface SourceImage {
   file: File
   previewUrl: string
+  /** Reuse the image we sampled when comparing a sheet to its source. */
+  image: HTMLImageElement
   width: number
   height: number
   rgba: Uint8ClampedArray
@@ -64,9 +66,9 @@ export async function decodeImage(file: File): Promise<SourceImage> {
       if (!context) throw new Error('无法创建图片画布')
       context.drawImage(image, 0, 0, width, height)
       const rgba = context.getImageData(0, 0, width, height).data
-      return { file, previewUrl, width, height, rgba }
+      return { file, previewUrl, image, width, height, rgba }
     } finally {
-      // Keep only the original file and its pixels after the one-time readback.
+      // Release the temporary readback surface. Comparisons use the decoded image.
       canvas.width = canvas.height = 0
     }
   } catch {

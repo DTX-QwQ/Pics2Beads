@@ -1,113 +1,305 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import palette from './data/mard-221.json'
+import { ref, useTemplateRef } from 'vue'
+import WorkbenchIcon from './components/WorkbenchIcon.vue'
+import CherryPreview from './home/CherryPreview.vue'
+import HomeGuide from './home/HomeGuide.vue'
+import { pattern, usage } from './home/cherries'
+import { useShowcase } from './home/useShowcase'
+import { defaultPitchMm, fullSizeCm } from './models/dimensions'
+import { exportFile } from './render/patternExport'
+import { saveFile } from './platform/files'
 
 const repo = 'https://github.com/DTX-QwQ/Pics2Beads'
-const download = repo + '/releases/download/v0.1.0/'
-const chart = ref(false)
-const codes: Record<string, string> = {
-  s: 'B12', g: 'B7', l: 'B13', r: 'F2', d: 'F8', p: 'F14', w: 'H1',
+const download = repo + '/releases/download/v0.1.1/'
+const web = '/Pics2Beads/'
+const installer = useTemplateRef('installer')
+const { progress, active, scrolled, manual, select } = useShowcase()
+const busy = ref(false)
+const error = ref('')
+
+async function downloadExample(format: 'png' | 'csv') {
+  busy.value = true
+  error.value = ''
+  try {
+    const sheet = { pattern, usage, pitchMm: defaultPitchMm, majorGridLines: true }
+    const { name, blob } = await exportFile(format, sheet, '红樱桃')
+    await saveFile(blob, name)
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : '示例下载失败，请重试。'
+  } finally {
+    busy.value = false
+  }
 }
-const cells = [
-  '         ss',
-  '     ggggss',
-  '   gllgggsss',
-  '  ggggss s ss',
-  '  sss   ss  ss',
-  '       ss    s',
-  '      ss     ss',
-  '     ss       s',
-  '   rrssr     rssrr',
-  '  rpprrrd   rpprrrd',
-  ' rpwrrrrrd rpwrrrrrd',
-  ' rprrrrrrd rprrrrrrd',
-  ' rrrrrrrdd rrrrrrrdd',
-  ' drrrrrddd drrrrrddd',
-  '  drrrddd   drrrddd',
-  '   ddddd     ddddd',
-].flatMap(row => [...row.padEnd(21)].map(key => palette.colors.find(c => c.code === codes[key])))
 </script>
 
 <template>
-  <div class="studio-background"></div>
-  <div class="page">
-    <header>
-      <strong><img src="/beads.svg" width="36" height="36" alt="">拼豆工坊</strong>
-      <a :href="repo">GitHub ↗</a>
+  <div class="home">
+    <header :class="{ scrolled }">
+      <nav class="wrap" aria-label="首页导航">
+        <a class="logo" href="#top" @click.prevent="select(0, true)">
+          <img src="/beads.svg" width="36" height="36" alt="">拼豆工坊
+        </a>
+        <button class="demo" type="button" @click="select(1, true)">功能演示</button>
+        <a href="#guide">使用文档</a>
+        <a class="github" :href="repo">GitHub
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+        </a>
+        <a class="action quick" :href="web" :inert="!active && !(scrolled && manual)">打开网页版</a>
+      </nav>
     </header>
     <main>
-      <section>
-        <h1>把喜欢的图片<br>变成拼豆图纸</h1>
-        <p>选好格数和色卡，自动生成逐格图纸，<br>算清每个色号需要多少颗豆子。</p>
-        <nav aria-label="选择平台">
-          <a class="web" href="/Pics2Beads">打开网页版 <span>→</span></a>
-          <a :href="download + 'Pics2Beads_0.1.0_x64-setup.exe'">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1 1h8v8H1zm10 0h8v8h-8zM1 11h8v8H1zm10 0h8v8h-8z"/></svg>
-            下载 Windows 版
-          </a>
-          <a :href="download + 'Pics2Beads-release.apk'">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M0 15a10 10 0 0 1 20 0ZM5 11a1 1 0 1 0 2 0 1 1 0 1 0-2 0m8 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0"/><path stroke="currentColor" d="m4 3 2 4m10-4-2 4"/></svg>
-            下载安卓版
-          </a>
-        </nav>
-        <small>两个安装包均由 GitHub 提供，国内访问或下载可能有延迟。</small>
-      </section>
-      <figure>
-        <div class="board" :class="{ chart }" role="img" aria-label="一对红樱桃拼豆示例">
-          <div v-for="(color, i) in cells" :key="i">
-            <b v-if="color" :style="{ backgroundColor: color.hex }">{{ chart ? color.code : '' }}</b>
+      <div id="top" ref="story" class="story" :class="{ manual }">
+        <div ref="stage" class="stage">
+          <div class="wrap showcase">
+            <div class="copy" :style="{ '--progress': progress }">
+              <section :inert="active !== 0">
+                <h1>把喜欢的图片<br>变成拼豆图纸</h1>
+                <p>选好尺寸和色卡，自动生成逐格图纸，<br>算清每个色号需要多少颗豆子。</p>
+                <div class="actions">
+                  <a class="action" :href="web">打开网页版
+                    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                      <path d="M2 10h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/>
+                    </svg>
+                  </a>
+                  <button type="button" class="action secondary" aria-haspopup="dialog" @click="installer?.showModal()">
+                    <WorkbenchIcon name="export" :size="19"/>下载客户端
+                  </button>
+                </div>
+                <small><WorkbenchIcon name="shield" :size="16" />图片在本机处理，无需上传</small>
+              </section>
+              <section :inert="active !== 1">
+                <h2>一格一颗，<br>照着色号摆。</h2>
+                <p>图纸为 {{ pattern.width }} × {{ pattern.height }} 格，白底小点留空。<br>格距 {{ defaultPitchMm }} mm 时，满幅约 {{ fullSizeCm(pattern.width, pattern.height) }}。</p>
+                <button type="button" class="action" :disabled="busy" @click="downloadExample('png')">
+                  <WorkbenchIcon name="export" />下载示例图纸
+                </button>
+                <small>{{ usage.paletteName }} · PNG 图纸</small>
+              </section>
+              <section :inert="active !== 2">
+                <h2>{{ usage.actualColors }} 个色号，<br>{{ usage.totalBeads }} 颗拼豆。</h2>
+                <p>按色号备齐这对樱桃的用量。<br>在工作台改一格，清单也会跟着更新。</p>
+                <button type="button" class="action" :disabled="busy" @click="downloadExample('csv')">
+                  <WorkbenchIcon name="export" />下载示例清单
+                </button>
+                <small>{{ usage.paletteName }} · CSV 备料清单</small>
+              </section>
+              <div v-if="error" class="error" role="alert">{{ error }}</div>
+            </div>
+            <CherryPreview :progress="progress" @select="select" />
           </div>
+          <a class="explore" v-if="manual || active === 2" href="#guide">
+            阅读使用文档 <WorkbenchIcon name="chevron" :size="18" />
+          </a>
+          <button class="explore" v-else type="button" @click="select(active + 1)">
+            向下滚动探索 <WorkbenchIcon name="chevron" :size="18" />
+          </button>
         </div>
-        <figcaption>
-          <span>{{ palette.name }} · {{ cells.filter(Boolean).length }} 颗</span>
-          <button :aria-pressed="chart" @click="chart = !chart">{{ chart ? '查看拼豆' : '查看色号' }}</button>
-        </figcaption>
-      </figure>
+      </div>
+      <HomeGuide>
+        <a :href="web" class="action">打开网页版</a>
+      </HomeGuide>
     </main>
-    <footer>图片在本机处理，无需上传。支持导出 PNG、PDF 和 CSV。</footer>
+    <footer class="wrap">
+      <span>拼豆工坊</span>
+      <a :href="repo">GitHub</a>
+      <button type="button" @click="select(0, true)">回到顶部 <WorkbenchIcon name="chevron" :size="15"/></button>
+    </footer>
+    <dialog ref="installer" aria-labelledby="download-title" @click.self="installer?.close()">
+      <div class="downloads">
+        <h2 id="download-title">下载客户端</h2>
+        <button type="button" aria-label="关闭" @click="installer?.close()"><WorkbenchIcon name="close" /></button>
+        <a :href="download + 'Pics2Beads_0.1.1_x64-setup.exe'">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1 1h8v8H1zm10 0h8v8h-8zM1 11h8v8H1zm10 0h8v8h-8z"/></svg>
+          下载 Windows 版 <span>x64 · EXE</span><WorkbenchIcon name="export" />
+        </a>
+        <a :href="download + 'Pics2Beads-release.apk'">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M0 15a10 10 0 0 1 20 0ZM5 11a1 1 0 1 0 2 0 1 1 0 1 0-2 0m8 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0"/><path stroke="currentColor" d="m4 3 2 4m10-4-2 4"/></svg>
+          下载安卓版 <span>APK</span><WorkbenchIcon name="export" />
+        </a>
+        <small>安装包由 GitHub 提供，国内访问或下载可能有延迟。</small>
+      </div>
+    </dialog>
   </div>
 </template>
 
 <style scoped>
-.page { width: min(1100px, 89%); margin: auto; min-height: 100svh; display: flex; flex-direction: column; }
-header, strong, main, figcaption, a { display: flex; align-items: center; justify-content: space-between; }
-header, footer { padding: 26px 0; }
-strong { gap: 10px; font-size: 21px; }
-a, button { color: var(--active-ink); text-decoration: none; font-weight: 650; }
-main { flex: 1; gap: 5%; padding: 36px 0; }
-h1 { font-size: clamp(44px, 5vw, 70px); line-height: 1.2; letter-spacing: .02em; }
-p, small, footer, figcaption { color: var(--secondary); line-height: 1.8; }
-p { margin: 22px 0 32px; font-size: clamp(16px, 1.5vw, 19px); }
-nav { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; }
-nav a, button, figure { background: var(--glass); box-shadow: var(--glass-shadow); border: 1px solid white; }
-nav a, button { justify-content: center; gap: 9px; border-radius: 30px; min-height: 50px; transition: transform .26s var(--spring); }
-svg { width: 18px; fill: currentColor; }
-.web { grid-column: 1/-1; min-height: 58px; font-size: 18px; color: white; background: linear-gradient(#3687cd, #2166a5); box-shadow: var(--button-edge), 0 5px 15px #23669e30; }
-.web span { font-size: 24px; }
-small { display: block; margin-top: 14px; font-size: 13px; }
-figure { margin: 0; width: 48%; padding: 4% 3% 2%; border-radius: 36px; container-type: inline-size; }
-.board { display: grid; grid-template-columns: repeat(21, 1fr); }
-.board div { aspect-ratio: 1; background: radial-gradient(circle, white 8%, #b2cbe0 16%, transparent 22%); }
-b { display: grid; place-items: center; height: 100%; font-size: 2.2cqw; color: #111; text-shadow: 0 0 2px white, 0 0 3px white; }
-.board:not(.chart) b { border-radius: 50%; background-image: radial-gradient(circle, #f8fbff 17%, #0005 21%, transparent 30%), linear-gradient(150deg,#fff6,transparent 52%,#0002); box-shadow: inset 0 -2px 2px #0002, 0 2px 2px #18334e42; }
-.chart b { border: .5px solid #18334e30; }
-figcaption { margin-top: 7%; font-size: 14px; }
-button { min-height: 40px; padding: 0 18px; background: var(--tint); }
-footer { text-align: center; font-size: 14px; }
-@media (prefers-reduced-motion: no-preference) {
-  nav a:hover, button:hover { transform: translateY(-3px); }
-  nav a:active, button:active { transform: scale(.96); }
+.home {
+  --blue: #0665d7;
+  --black: #10243b;
+  --nav-height: 78px;
+  --width: min(84%, 1220px);
+  background: #fff;
+  color: var(--black);
+  font-family: 'PingFang SC', 'Microsoft YaHei', var(--workbench-font);
 }
-@media (max-width: 860px) {
-  .page { width: min(92%, 440px); }
-  header { padding: 14px 0; }
-  main { flex-direction: column; justify-content: center; gap: 24px; padding: 18px 0; }
-  section, figure { width: 100%; }
-  section { text-align: center; }
-  h1 { font-size: min(10vw, 42px); }
-  p { margin: 12px 0 20px; font-size: 15px; }
-  nav { font-size: clamp(12px, 3.7vw, 16px); gap: 8px; }
-  figure { padding: 7% 4% 4%; border-radius: 24px; }
-  footer { font-size: 12px; }
+.wrap { width: var(--width); margin-inline: auto; }
+a, button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  text-decoration: none; color: inherit; font-weight: 550;
+}
+button { padding: 0; border: 0; background: transparent; }
+a:hover, button:hover { color: var(--blue); }
+header {
+  position: fixed; z-index: 4; inset: 0 0 auto; transition: background-color .3s, box-shadow .3s;
+}
+header.scrolled {
+  background: #f9fcffcf; box-shadow: 0 1px 0 #3c6c9817;
+  -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost);
+}
+nav { --space: clamp(24px, 3vw, 46px); height: var(--nav-height); display: flex; align-items: center; gap: var(--space); font-size: 15px; }
+nav > * { min-height: 40px; }
+.logo { margin-right: auto; gap: 10px; font-weight: 750; font-size: 21px; }
+.logo img { box-shadow: 0 2px 5px #23598621; border-radius: 12px; }
+.github { font-family: system-ui, sans-serif; }
+main { padding: 0; }
+.story::after { content: ''; display: block; height: 185svh; }
+.manual::after { height: 0; }
+.stage {
+  position: sticky; top: 0; min-height: 100svh; padding: var(--nav-height) 0 0;
+  display: flex; flex-direction: column; isolation: isolate;
+  background: radial-gradient(ellipse 56% 70% at 78% 49%, #daedff 5%, transparent 92%),
+    linear-gradient(115deg, #fff, #f5faff 52%, #eaf5ff);
+}
+.stage::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(circle, #6491ba42 .95px, transparent 1.25px) center / 23px 23px;
+  mask-image: radial-gradient(ellipse 48% 64% at 82% 48%, #000b, transparent);
+}
+.showcase {
+  flex: 1; display: grid; grid-template-columns: 46% 54%; align-items: center;
+  padding: clamp(20px, 3svh, 40px) 0;
+}
+.copy { display: grid; align-items: center; position: relative; }
+.copy section {
+  grid-area: 1 / 1;
+  translate: 0 calc((var(--index, 0) - var(--progress)) * 12%);
+  transition: opacity .26s .1s ease-out;
+}
+.copy section:nth-child(2) { --index: 1; }
+.copy section:nth-child(3) { --index: 2; }
+.copy section[inert] { opacity: 0; transition: opacity .14s ease-out; pointer-events: none; }
+h1, .copy h2 {
+  display: block; font-size: clamp(42px, min(5.65vw, 9.8svh), 84px); font-weight: 800; line-height: 1.18;
+  letter-spacing: -.012em; margin-left: -.042em; color: var(--black);
+}
+p {
+  margin: clamp(20px, 3.3svh, 38px) 0 clamp(28px, 4.7svh, 50px);
+  font-size: clamp(16px, 1.46vw, 21px); color: #4b6076; line-height: 1.72;
+}
+.actions { display: flex; gap: 14px; align-items: center; }
+.action {
+  padding: 0 26px; min-height: 54px; gap: 10px; font-size: 17px;
+  color: white; background: linear-gradient(175deg, #157afa, var(--blue)); border-radius: 40px;
+  font-weight: 600; box-shadow: inset 0 1px 2px #fff6, 0 6px 16px #0665d72b;
+  transition: transform .36s var(--elastic), box-shadow .22s;
+}
+.action:hover { transform: translateY(-2px); color: white; box-shadow: 0 7px 22px #0665d746; }
+.action:active { transform: scale(.96); }
+.action.secondary { color: var(--black); background: #ffffffc2; box-shadow: inset 0 0 0 1px #23497430, 0 3px 8px #3350710a; }
+.secondary:hover { box-shadow: inset 0 0 0 1px #23497460, var(--glass-shadow); }
+.quick {
+  min-height: 38px; font-size: 14px; padding-inline: 19px; white-space: nowrap;
+  transition: margin .35s ease, opacity .2s, transform .35s var(--elastic);
+}
+.quick[inert] { margin-left: calc(-5em - 38px - var(--space)); opacity: 0; transform: scale(.7); }
+small, .explore {
+  display: flex; align-items: center; gap: 6px; color: #566c83; font-size: 14px; margin-top: 20px;
+}
+.error { color: #88332c; position: absolute; top: 100%; }
+.explore {
+  flex-direction: column; gap: 2px; align-self: center; padding: 8px 10px 22px;
+  margin: 0; font-weight: 500; font-size: 13px;
+}
+footer {
+  display: flex; align-items: center; gap: 28px; border-top: 1px solid var(--line);
+  min-height: 88px; color: var(--secondary); font-size: 14px;
+}
+footer span { margin-right: auto; }
+footer svg { transform: rotate(180deg); }
+:global(html:has(.home dialog[open])) { overflow: hidden; }
+dialog {
+  border: 1px solid white; border-radius: 26px; padding: 0;
+  width: min(92vw, 440px); background: var(--floating-glass); color: inherit;
+  box-shadow: 0 20px 70px #0a253633;
+}
+dialog::backdrop { background: #11315240; backdrop-filter: blur(9px); }
+.downloads { padding: 26px; }
+.downloads h2 { font-size: 22px; margin-bottom: 24px; }
+.downloads button {
+  position: absolute; top: 21px; right: 21px; width: 40px; height: 40px;
+  border-radius: 50%; background: #e9f1fb;
+}
+.downloads a {
+  display: flex; gap: 12px; background: white; box-shadow: var(--glass-shadow); border-radius: 16px;
+  margin-block: 12px; padding: 20px 16px; font-size: 16px;
+}
+.downloads a svg:first-child { width: 18px; fill: currentColor; }
+.downloads span { margin-left: auto; color: var(--secondary); font-size: 13px; }
+.downloads small { line-height: 1.65; font-size: 13px; }
+@media (max-width: 1040px) {
+  .home { --width: 91%; }
+  .action { padding-inline: 20px; min-height: 48px; font-size: 15px; }
+  .quick { min-height: 36px; font-size: 13px; padding-inline: 19px; }
+}
+@media (max-height: 820px) {
+  .home { --nav-height: 62px; }
+  .showcase { padding: 10px 0; }
+  .explore { padding: 4px 0 12px; }
+}
+@media (max-width: 760px), (max-width: 1024px) and (orientation: portrait) {
+  .home { --nav-height: 62px; --width: 91%; }
+  nav { --space: 18px; font-size: 14px; }
+  .logo { gap: 6px; font-size: 17px; }
+  .logo img { width: 29px; height: 29px; border-radius: 9px; }
+  .demo { display: none; }
+  .stage {
+    background: radial-gradient(ellipse 92% 46% at 50% 75%, #d8edff, transparent),
+      linear-gradient(#fff, #eff7ff);
+  }
+  .stage::before { mask-image: radial-gradient(ellipse 85% 43% at 50% 73%, #0008, transparent); }
+  .showcase {
+    grid-template-columns: 100%; justify-items: center; align-content: center;
+    padding: 14px 0; gap: clamp(8px, 1.7svh, 24px);
+  }
+  .copy { text-align: center; }
+  h1, .copy h2 { font-size: clamp(36px, min(11.5vw, 6.2svh), 54px); }
+  p { font-size: clamp(14px, 3.8vw, 17px); margin: 14px 0 20px; line-height: 1.65; }
+  small, .actions { justify-content: center; }
+  small { font-size: 12px; margin-top: 12px; }
+  .explore { padding: 0 0 12px; font-size: 12px; gap: 0; }
+  .downloads { padding: 22px 16px; }
+  .downloads a { font-size: 14px; padding: 18px 12px; }
+  footer { min-height: 70px; gap: 16px; font-size: 13px; }
+}
+@media (max-width: 490px) {
+  nav:has(.quick:not([inert])) .github, .quick[inert] { display: none; }
+  .quick { padding-inline: 13px; }
+}
+@media (max-width: 760px) and (max-height: 790px) {
+  .home { --nav-height: 54px; }
+  .showcase { gap: 4px; padding-block: 6px; }
+  h1, .copy h2 { font-size: clamp(33px, 5.6svh, 41px); }
+  p { margin: 9px 0 14px; font-size: 14px; }
+  .copy .action { min-height: 44px; }
+  small { margin-top: 8px; }
+  .explore { padding-bottom: 5px; flex-direction: row; }
+}
+@media (max-width: 360px) {
+  nav { --space: 10px; }
+  .logo { font-size: 15px; }
+  .actions { gap: 8px; }
+  .action { font-size: 14px; gap: 6px; padding-inline: 14px; }
+  .quick { padding-inline: 10px; font-size: 12px; }
+  .downloads a svg:last-child { display: none; }
+}
+@media (max-width: 315px) {
+  .logo img { display: none; }
+  .actions .action { padding-inline: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .action:is(:hover,:active) { transform: none; }
+  .copy section { translate: none; }
 }
 </style>

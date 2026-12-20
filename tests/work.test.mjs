@@ -6,6 +6,7 @@ import { countMaterials } from '../src/models/pattern.ts'
 
 const { module: { parseSavedWork, readWorkFile } } = await runnerImport('./src/platform/workFile.ts')
 const { module: { validCrop, saveCurrentWork } } = await runnerImport('./src/platform/currentWork.ts')
+const { module: { paintOriginal } } = await runnerImport('./src/render/patternCanvas.ts')
 
 function fixture(name) {
   const file = name + '.pics2beads.json'
@@ -64,6 +65,27 @@ test('裁剪区以解码后的原图为界，允许小数像素', () => {
   for (const fields of [{ x: -1 }, { y: 21 }, { height: 0 }, { width: 300 }, { x: '1' }]) {
     assert.equal(validCrop({ ...crop, ...fields }, image), false)
   }
+})
+
+test('原图对照沿用图纸原点和每格显示大小，小数裁剪与解锁比例均铺满相同区域', () => {
+  const image = { naturalWidth: 400, naturalHeight: 300 }
+  const draws = []
+  const ctx = {
+    canvas: { ownerDocument: { createElement: () => ({ getContext: () => ctx }) } },
+    save() {}, restore() {}, fillRect() {}, createPattern: () => ({}),
+    drawImage: (...args) => draws.push(args),
+  }
+
+  const full = { x: 0, y: 0, width: 400, height: 300 }
+  const crop = { x: 80.25, y: 30.5, width: 260.5, height: 215.75 }
+  paintOriginal(ctx, { width: 52, height: 39 }, 8, { image, crop: full })
+  paintOriginal(ctx, { width: 29, height: 16 }, 12.5, { image, crop })
+  paintOriginal(ctx, { width: 29, height: 16 }, 32, { image, crop })
+  assert.deepEqual(draws, [
+    [image, 0, 0, 400, 300, 0, 0, 416, 312],
+    [image, 80.25, 30.5, 260.5, 215.75, 0, 0, 362.5, 200],
+    [image, 80.25, 30.5, 260.5, 215.75, 0, 0, 928, 512],
+  ])
 })
 
 test('数据库延迟打开时跳过过期存档，最新写入立即请求提交并等待完成', async t => {
