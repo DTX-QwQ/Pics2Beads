@@ -1,7 +1,7 @@
 use crate::cluster_source::ClusterSource;
-use crate::cluster_vote::{edge_cells, Coverage};
+use crate::cluster_vote::{vote, Coverage};
 use crate::quantize::{nearest, Lab};
-use crate::{ConvertError, CropRegion, GridSize, RgbaImage};
+use crate::{reserved_vec, ConvertError, ConvertOptions, CropRegion, GridSize, RgbaImage};
 
 /// The classic strategy keeps its area-averaged samples. Only cells with
 /// directional source evidence get a physical swatch from the edge vote.
@@ -30,6 +30,8 @@ impl<'a> ClassicEdges<'a> {
         &self,
         colors: &[Lab],
         candidates: impl Iterator<Item = usize> + Clone,
+        options: ConvertOptions,
+        base: &[u32],
     ) -> Result<Vec<u32>, ConvertError> {
         let mapping: Vec<_> = self
             .source
@@ -37,6 +39,20 @@ impl<'a> ClassicEdges<'a> {
             .iter()
             .map(|&center| nearest(center, colors, candidates.clone()))
             .collect();
-        edge_cells(&self.source, &self.coverage, &mapping)
+        let winners = vote(
+            &self.source,
+            &self.coverage,
+            &mapping,
+            colors,
+            options,
+            Some(base),
+        )?;
+        let mut overrides = reserved_vec(winners.len())?;
+        overrides.extend(
+            winners
+                .into_iter()
+                .map(|winner| if winner.protected { winner.color } else { 0 }),
+        );
+        Ok(overrides)
     }
 }

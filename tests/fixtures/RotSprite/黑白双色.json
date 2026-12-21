@@ -1,0 +1,9 @@
+{
+  "id": "rot-sprite-mono",
+  "name": "黑白双色",
+  "version": "1",
+  "colors": [
+    { "code": "K", "name": "黑", "hex": "#000000" },
+    { "code": "W", "name": "白", "hex": "#FFFFFF" }
+  ]
+}

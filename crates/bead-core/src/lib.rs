@@ -110,6 +110,10 @@ pub struct ConvertOptions {
     pub protect_lines: bool,
     /// Detect source boundaries, weight area votes and repair supported one-cell gaps.
     pub edge_enhancement: bool,
+    /// Trace connected bends when reducing, or choose a neighboring pixel when enlarging.
+    pub rot_sprite_contour: bool,
+    /// Give a small, high-contrast mark straddling several cells one owner.
+    pub rot_sprite_points: bool,
     pub fix_spurs: bool,
 }
 
@@ -133,6 +137,8 @@ impl Default for ConvertOptions {
             merge_radius: 0.06,
             protect_lines: true,
             edge_enhancement: false,
+            rot_sprite_contour: false,
+            rot_sprite_points: false,
             fix_spurs: false,
         }
     }
@@ -254,18 +260,12 @@ pub fn convert_with_details(
     if !(0.02..=0.12).contains(&options.merge_radius) {
         return Err(ConvertError::InvalidMergeRadius);
     }
-    let mut result = match options.mode {
+    match options.mode {
         ConversionMode::ClusterOutline => {
-            cluster_outline::convert(image, crop, grid, palette, max_colors, options)?
+            cluster_outline::convert(image, crop, grid, palette, max_colors, options)
         }
-        ConversionMode::Classic => {
-            convert_classic(image, crop, grid, palette, max_colors, options)?
-        }
-    };
-    if options.fix_spurs {
-        spurs::refine(&mut result.matrix, image, crop, grid, palette);
+        ConversionMode::Classic => convert_classic(image, crop, grid, palette, max_colors, options),
     }
-    Ok(result)
 }
 
 fn convert_classic(
@@ -280,13 +280,16 @@ fn convert_classic(
         Some(rect) => sampling::sample(&image, rect, grid)?,
         None => sampling::sample_fractional(&image, crop, grid)?,
     };
-    let edges =
-        if options.edge_enhancement && palette.len() > 1 && samples.iter().any(Option::is_some) {
-            classic_edges::ClassicEdges::new(image, crop, grid, samples.len())?
-        } else {
-            None
-        };
-    let matrix = quantize::map_colors(
+    let sprite = options.rot_sprite_contour || options.rot_sprite_points;
+    let edges = if (options.edge_enhancement || sprite)
+        && palette.len() > 1
+        && samples.iter().any(Option::is_some)
+    {
+        classic_edges::ClassicEdges::new(image, crop, grid, samples.len())?
+    } else {
+        None
+    };
+    let (mut matrix, protected) = quantize::map_colors(
         samples,
         palette,
         grid.width as usize,
@@ -294,6 +297,11 @@ fn convert_classic(
         options,
         edges,
     )?;
+    if options.fix_spurs {
+        spurs::refine(&mut matrix, image, crop, grid, palette, |i| {
+            sprite && protected.get(i).is_some_and(|&c| c != 0)
+        });
+    }
     Ok(ConversionResult {
         matrix,
         source_cluster_count: None,

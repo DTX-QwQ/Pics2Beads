@@ -1,9 +1,13 @@
 use super::{
-    cluster_source::ClusterSource, quantize::distance_squared, reserved_vec, ConvertError,
+    cluster_source::ClusterSource,
+    quantize::{distance_squared, Lab},
+    reserved_vec, ConvertError, ConvertOptions,
 };
 
 #[path = "edge.rs"]
 mod edge;
+#[path = "rotsprite.rs"]
+mod rotsprite;
 #[path = "stroke.rs"]
 mod stroke;
 use stroke::{Patch, MIN_INK, SUB};
@@ -245,10 +249,13 @@ pub(super) fn vote(
     source: &ClusterSource<'_>,
     raw: &Coverage,
     mapping: &[usize],
-    protect_lines: bool,
-    edge_enhancement: bool,
-    postprocess: bool,
+    colors: &[Lab],
+    options: ConvertOptions,
+    classic: Option<&[u32]>,
 ) -> Result<Vec<CellWinner>, ConvertError> {
+    let protect_lines = classic.is_none() && options.protect_lines;
+    let edge_enhancement = options.edge_enhancement;
+    let postprocess = protect_lines && (options.dither || options.cleanup);
     let field = Field::new(raw, mapping)?;
     let mut winners = reserved_vec(field.ends.len())?;
     let mut mixed_cells = false;
@@ -263,12 +270,30 @@ pub(super) fn vote(
             }),
         );
     }
-    if (!protect_lines && (!edge_enhancement || !mixed_cells))
-        || mapping.iter().all(|v| Some(v) == mapping.first())
-    {
+    if mapping.iter().all(|v| Some(v) == mapping.first()) {
         return Ok(winners);
     }
     let (width, height) = (source.grid.width as usize, source.grid.height as usize);
+    let enlarge = source.crop.width < f64::from(source.grid.width)
+        && source.crop.height < f64::from(source.grid.height);
+    let contours = options.rot_sprite_contour && !enlarge;
+    let mut sprites = rotsprite::Proposals::default();
+    if options.rot_sprite_contour && enlarge {
+        sprites.corners(source, mapping, colors, &winners)?;
+    }
+    let evidence = rotsprite::Evidence {
+        field: &field,
+        width,
+        labs: &source.centers,
+        colors,
+        classic,
+    };
+    let protect_dots = options.dither || options.cleanup || options.fix_spurs;
+    let points = options.rot_sprite_points && (mixed_cells || protect_dots);
+    if !protect_lines && (!mixed_cells || !(edge_enhancement || contours)) && !points {
+        sprites.apply(&mut winners, &evidence)?;
+        return Ok(winners);
+    }
     let mut edges = edge::EdgeVoting::default();
     let mut band = LabelRows::new(width)?;
     band.sample(source, raw, mapping, 0);
@@ -284,10 +309,14 @@ pub(super) fn vote(
             };
             let winner = &mut winners[i];
             let check_edges = edge_enhancement && votes.len() > 1;
+            let check_contour = contours && votes.len() > 1;
+            let check_point = points && (votes.len() > 1 || protect_dots);
             // An ordinary winner only needs a protection flag if a later
             // filter can change it. Without a viable minority, keep its vote.
             if !postprocess
                 && !check_edges
+                && !check_contour
+                && !check_point
                 && !votes.iter().any(|v| {
                     v.label.color != base.label.color
                         && (v.weight >= MIN_INK || tied(v.weight, MIN_INK))
@@ -301,7 +330,7 @@ pub(super) fn vote(
                 && !(winner.protected
                     && base.weight > 1.0 - MIN_INK
                     && !tied(base.weight, 1.0 - MIN_INK));
-            if !check_stroke && !check_edges {
+            if !check_stroke && !check_edges && !check_contour && !check_point {
                 continue;
             }
             let patch = Patch::from_band(&band, height, x, y);
@@ -326,6 +355,9 @@ pub(super) fn vote(
                     }
                 }
             }
+            if check_contour || check_point {
+                sprites.inspect(&evidence, &patch, i, base, check_contour, check_point)?;
+            }
             // A protected ordinary background may still contain a weak line.
             // A source-supported minority already chosen by line protection wins.
             if check_edges && !winner.promoted {
@@ -334,23 +366,8 @@ pub(super) fn vote(
         }
     }
     edges.repair(&mut winners, width);
+    sprites.apply(&mut winners, &evidence)?;
     Ok(winners)
-}
-
-/// The classic sampler keeps its original average wherever there is no reliable edge.
-pub(super) fn edge_cells(
-    source: &ClusterSource<'_>,
-    raw: &Coverage,
-    mapping: &[usize],
-) -> Result<Vec<u32>, ConvertError> {
-    let winners = vote(source, raw, mapping, false, true, false)?;
-    let mut colors = reserved_vec(winners.len())?;
-    colors.extend(
-        winners
-            .into_iter()
-            .map(|winner| if winner.protected { winner.color } else { 0 }),
-    );
-    Ok(colors)
 }
 
 #[cfg(test)]

@@ -99,11 +99,11 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "bead-core"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "bead-wasm"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bead-core",
  "wasm-bindgen",
@@ -2091,7 +2091,7 @@ dependencies = [
 
 [[package]]
 name = "pics2-beads"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "tauri",
  "tauri-build",

@@ -173,15 +173,25 @@ async function locate(id: string) {
               <span>源色簇数</span><strong>{{ sourceClusterCount ?? '—' }}</strong>
             </div>
           </div>
-          <div class="option-switches">
-            <label v-if="workspace.mode === 'clusterOutline'" for="protect-lines">
-              <span>保护细线</span><input id="protect-lines" v-model="workspace.protectLines" type="checkbox" />
-            </label>
-            <label for="edge-enhancement">
-              <span><span id="edge-label">边缘增强</span><small id="edge-help">按原图轮廓选色，衔接相邻格的线条。</small></span>
-              <input id="edge-enhancement" v-model="workspace.edgeEnhancement" type="checkbox"
-                aria-labelledby="edge-label" aria-describedby="edge-help" />
-            </label>
+          <div class="setting-field line-effect">
+            <label for="edge-enhancement">边缘增强</label>
+            <select id="edge-enhancement" v-model="workspace.edgeEffect" aria-describedby="edge-help">
+              <option value="off">关闭</option>
+              <option value="original">原有增强</option>
+              <option value="rotSprite">RotSprite 轮廓</option>
+              <option value="both">两者叠加</option>
+            </select>
+            <small id="edge-help">沿原图衔接斜线和转角，让眼线更连贯。</small>
+          </div>
+          <div class="setting-field line-effect">
+            <label for="detail-protection">细节保护</label>
+            <select id="detail-protection" v-model="workspace.detailEffect" aria-describedby="detail-help">
+              <option value="off">关闭</option>
+              <option v-if="workspace.mode === 'clusterOutline'" value="original">原有保护细线</option>
+              <option value="rotSprite">RotSprite 单点恢复</option>
+              <option v-if="workspace.mode === 'clusterOutline'" value="both">两者叠加</option>
+            </select>
+            <small id="detail-help">{{ workspace.mode === 'classic' ? '尝试用一颗豆还原缩图时丢失的高光。' : '保留细笔画，或用一颗豆还原眼中的高光。' }}</small>
           </div>
         </section>
         <section>
@@ -276,6 +286,9 @@ async function locate(id: string) {
 }
 .range-labels { font-size: 12px; }
 .cluster-count { margin-top: 7px; }
+.line-effect { margin-top: var(--field-gap); }
+.line-effect label { color: var(--ink); font-size: 14px; font-weight: 550; }
+.line-effect small { font-size: 12px; line-height: 1.5; }
 .option-switches { display: grid; gap: var(--field-gap); margin-top: var(--field-gap); }
 @media (max-height: 820px) {
   .inspector { --panel-padding: 17px; --section-gap: 16px; --field-gap: 13px; --field-height: 37px; }

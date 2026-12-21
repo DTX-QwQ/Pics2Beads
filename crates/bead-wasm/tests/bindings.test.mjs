@@ -95,6 +95,7 @@ test('同一张原图开关边缘增强，保留中段变细的蓝线', t => {
   const blank = new Uint32Array(15).fill(1)
   assert.deepEqual(run({}), blank)
   assert.deepEqual(run({ edgeEnhancement: true }), blank.slice().fill(2, 5, 10))
+  assert.deepEqual(run({ rotSpriteContour: true }), blank.slice().fill(2, 5, 10))
   assert.deepEqual(run({ edgeEnhancement: false }), blank)
 })
 
@@ -113,6 +114,7 @@ test('共享原图切换策略、取回源簇统计并支持小数裁剪与可�
   assert.deepEqual(run(settings), [2, Uint32Array.of(1, 2, 0, 2)])
   assert.deepEqual(run({ ...settings, edgeEnhancement: false }), run(settings))
   assert.deepEqual(run({ ...settings, fixSpurs: false }), run(settings))
+  assert.deepEqual(run({ ...settings, rotSpriteContour: false, rotSpritePoints: false }), run(settings))
   assert.throws(() => run({ ...settings, fixSpurs: 'false' }), /修整边缘毛刺/)
   assert.deepEqual(run({ ...settings, edgeEnhancement: true }), [2, Uint32Array.of(1, 2, 0, 2)])
   assert.deepEqual(run({ ...settings, mode: 'classic' }), [undefined, Uint32Array.of(1, 2, 0, 2)])
@@ -123,9 +125,47 @@ test('共享原图切换策略、取回源簇统计并支持小数裁剪与可�
   assert.throws(() => run({ ...settings, protectLines: 1 }), /保护细线/)
   for (const edgeEnhancement of [1, 'false', null]) {
     assert.throws(() => run({ ...settings, edgeEnhancement }), /边缘增强/)
+    assert.throws(() => run({ ...settings, rotSpriteContour: edgeEnhancement }), /RotSprite 轮廓/)
+    assert.throws(() => run({ ...settings, rotSpritePoints: edgeEnhancement }), /RotSprite 单点恢复/)
   }
   for (const mergeRadius of [0, 0.13, NaN]) {
     assert.throws(() => run({ ...settings, mergeRadius }), /半径/)
   }
   assert.throws(() => run(settings, Float64Array.of(0, 1)), /裁剪/)
+})
+
+test('两套模式的 16 + 8 种组合独立处理折线和跨格高光，复用同一份原图', t => {
+  const size = 64
+  const pixels = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dot = x >= 30 && x < 34 && y >= 30 && y < 34
+      const bend = (x <= 19 && y === 11) || (x === 19 && y >= 11 && y <= 23)
+      const v = dot || bend ? 255 : 0
+      pixels.set([v, v, v, 255], 4 * (y * size + x))
+    }
+  }
+  const image = new BeadImage(size, size, pixels)
+  t.after(() => image.free())
+  const palette = Uint8Array.of(0, 0, 0, 160, 160, 160, 255, 255, 255)
+  for (const mode of ['clusterOutline', 'classic']) {
+    for (let choice = 0; choice < (mode === 'classic' ? 8 : 16); choice++) {
+      const options = {
+        ...settings, mode, maxColors: 2, edgeEnhancement: !!(choice & 1), rotSpriteContour: !!(choice & 2),
+        rotSpritePoints: !!(choice & 4), protectLines: !!(choice & 8), cleanup: true, fixSpurs: true,
+        availableIndices: Uint32Array.of(3, 1),
+      }
+      const render = flags => {
+        const result = image.convertPattern(8, 8, palette, flags, Float64Array.of(0, 0, size, size))
+        try { return result.takeMatrix() } finally { result.free() }
+      }
+      const m = render(options)
+      assert.deepEqual(m, render(options))
+      assert.ok(m.every(i => i === 1 || i === 3))
+      assert.equal(m.slice(24).filter(i => i === 3).length, Number(options.rotSpritePoints))
+      if (options.rotSpriteContour) assert.equal(m[10], 3)
+      if (mode === 'classic') assert.deepEqual(m, render({ ...options, protectLines: true }))
+      assert.deepEqual(render({ ...options, maxColors: 1 }), new Uint32Array(64).fill(1))
+    }
+  }
 })

@@ -169,7 +169,7 @@ pub(super) struct ClusterSource<'a> {
     weights: Vec<f64>,
     pub grid: GridSize,
     image: RgbaImage<'a>,
-    crop: CropRegion,
+    pub crop: CropRegion,
     source_x: usize,
     source_y: usize,
     width: usize,
@@ -289,6 +289,18 @@ impl<'a> ClusterSource<'a> {
             pixel_clusters,
             tally: RefCell::default(),
         })
+    }
+
+    /// Only the part of the source inside the crop may supply corner colors.
+    pub fn pixel_cluster(&self, x: i64, y: i64) -> Option<usize> {
+        let col = usize::try_from(x).ok()?.checked_sub(self.source_x)?;
+        let row = usize::try_from(y).ok()?.checked_sub(self.source_y)?;
+        if col >= self.width || row >= self.height {
+            return None;
+        }
+        let cluster = self.pixel_clusters[row * self.width + col];
+        let alpha = self.image.rgba[(y as usize * self.image.width as usize + x as usize) * 4 + 3];
+        (alpha >= 128 && cluster != u32::MAX).then_some(cluster as usize)
     }
 
     /// Returns the alpha-mask decision and fills a reusable sparse list with the

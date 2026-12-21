@@ -108,6 +108,7 @@ pub(super) fn refine(
     crop: CropRegion,
     grid: GridSize,
     palette: &[[u8; 3]],
+    protected: impl Fn(usize) -> bool,
 ) {
     let (w, h) = (grid.width as usize, grid.height as usize);
     if w < 3 || h < 3 || palette.len() < 2 {
@@ -177,7 +178,7 @@ pub(super) fn refine(
     edits.sort_unstable();
     for group in edits.chunk_by(|a, b| a.0 == b.0) {
         let (cell, color) = group[0];
-        if group.last().unwrap().1 == color {
+        if !protected(cell) && group.last().unwrap().1 == color {
             matrix[cell] = color;
         }
     }

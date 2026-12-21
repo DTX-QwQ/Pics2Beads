@@ -173,35 +173,36 @@ pub(super) fn map_colors(
     max_colors: usize,
     options: ConvertOptions,
     edges: Option<ClassicEdges<'_>>,
-) -> Result<Vec<u32>, ConvertError> {
+) -> Result<(Vec<u32>, Vec<u32>), ConvertError> {
     let colors: Vec<_> = palette
         .iter()
         .map(|rgb| to_oklab(rgb.map(f64::from)))
         .collect();
+    let mut matrix = super::reserved_vec(samples.len())?;
+    for sample in &mut samples {
+        matrix.push(if let Some(rgb) = sample {
+            *rgb = to_oklab(*rgb);
+            nearest(*rgb, &colors, 0..colors.len()) as u32 + 1
+        } else {
+            0
+        });
+    }
     let mut edge_colors = match &edges {
-        Some(source) => source.vote(&colors, 0..colors.len())?,
+        Some(source) => source.vote(&colors, 0..colors.len(), options, &matrix)?,
         None => Vec::new(),
     };
     let mut hits = vec![0; colors.len()];
     let mut used = 0;
-    let mut matrix = Vec::new();
-    matrix
-        .try_reserve_exact(samples.len())
-        .map_err(|_| ConvertError::GridTooLarge)?;
-    for (i, cell) in samples.iter_mut().enumerate() {
-        if let Some(rgb) = cell {
-            *rgb = to_oklab(*rgb);
-            let index = match edge_colors.get(i).copied().unwrap_or(0) {
-                0 => nearest(*rgb, &colors, 0..colors.len()),
-                color => color as usize - 1,
-            };
+    for (i, cell) in matrix.iter_mut().enumerate() {
+        if *cell != 0 {
+            if let Some(&edge) = edge_colors.get(i).filter(|&&c| c != 0) {
+                *cell = edge;
+            }
+            let index = *cell as usize - 1;
             if hits[index] == 0 {
                 used += 1;
             }
             hits[index] += 1;
-            matrix.push(index as u32 + 1);
-        } else {
-            matrix.push(0);
         }
     }
     let restricted_edges = edges.filter(|_| used > max_colors);
@@ -213,7 +214,14 @@ pub(super) fn map_colors(
             edge_colors = if selected.len() == 1 {
                 Vec::new()
             } else {
-                source.vote(&colors, selected.iter().copied())?
+                if options.rot_sprite_points || options.rot_sprite_contour {
+                    for (cell, &sample) in matrix.iter_mut().zip(&samples) {
+                        if let Some(lab) = sample {
+                            *cell = nearest(lab, &colors, selected.iter().copied()) as u32 + 1;
+                        }
+                    }
+                }
+                source.vote(&colors, selected.iter().copied(), options, &matrix)?
             };
         }
         for (i, output) in matrix.iter_mut().enumerate() {
@@ -232,12 +240,11 @@ pub(super) fn map_colors(
     }
     drop(samples);
     if options.cleanup {
-        cleanup::clean_isolated(&matrix, grid_width, |i| {
+        matrix = cleanup::clean_isolated(&matrix, grid_width, |i| {
             edge_colors.get(i).is_some_and(|&c| c != 0)
-        })
-    } else {
-        Ok(matrix)
+        })?;
     }
+    Ok((matrix, edge_colors))
 }
 
 #[cfg(test)]
@@ -282,7 +289,7 @@ mod tests {
         let gray = |v| Some([v; 3]);
         let samples = [0.0, 0.0, 0.0, 255.0, 255.0, 255.0, 80.0, 130.0].map(gray);
         let palette = [[0; 3], [96; 3], [255; 3]];
-        let matrix = map_colors(
+        let (matrix, _) = map_colors(
             samples.to_vec(),
             &palette,
             8,

@@ -15,7 +15,18 @@ interface Revision {
   pattern: Pattern
   crop: CropRegion
   aspectLocked: boolean
-  sizeAnchor?: SizeAnchor
+  sizeAnchor: SizeAnchor
+}
+
+type Effect = 'off' | 'original' | 'rotSprite' | 'both'
+
+function effect(original: boolean, sprite: boolean): Effect {
+  if (original) return sprite ? 'both' : 'original'
+  return sprite ? 'rotSprite' : 'off'
+}
+
+function lineSettings({ protectLines, edgeEnhancement, rotSpriteContour, rotSpritePoints }: ConversionSettings) {
+  return { protectLines, edgeEnhancement, rotSpriteContour, rotSpritePoints }
 }
 
 export const useWorkspaceStore = defineStore('workspace', () => {
@@ -30,8 +41,22 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const palettes = usePalettesStore()
   const mode = ref(defaultSettings.mode)
   const mergeRadius = ref(defaultSettings.mergeRadius)
-  const protectLines = ref(defaultSettings.protectLines)
-  const edgeEnhancement = ref(defaultSettings.edgeEnhancement)
+  // The synchronous input watcher must never see half of a menu selection.
+  const lines = shallowRef(lineSettings(defaultSettings))
+  const edgeEffect = computed<Effect>({
+    get: () => effect(lines.value.edgeEnhancement, lines.value.rotSpriteContour),
+    set: value => {
+      lines.value = { ...lines.value, edgeEnhancement: value === 'original' || value === 'both',
+        rotSpriteContour: value === 'rotSprite' || value === 'both' }
+    },
+  })
+  const detailEffect = computed<Effect>({
+    get: () => effect(mode.value === 'clusterOutline' && lines.value.protectLines, lines.value.rotSpritePoints),
+    set: value => {
+      lines.value = { ...lines.value, rotSpritePoints: value === 'rotSprite' || value === 'both',
+        protectLines: mode.value === 'classic' ? lines.value.protectLines : value === 'original' || value === 'both' }
+    },
+  })
   const fixSpurs = ref(defaultSettings.fixSpurs)
   const maxColors = ref<number | 'all' | null>(defaultSettings.maxColors)
   const dither = ref(defaultSettings.dither)
@@ -89,8 +114,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (!image || !grid || !fitsMatrix(grid) || !region || limit === null) return null
     if (limit !== 'all' && (!Number.isSafeInteger(limit) || limit < 1)) return null
     const params: ConversionSettings = {
-      mode: mode.value, mergeRadius: mergeRadius.value, protectLines: protectLines.value,
-      edgeEnhancement: edgeEnhancement.value, maxColors: limit, dither: dither.value, cleanup: cleanup.value,
+      mode: mode.value, mergeRadius: mergeRadius.value, ...lines.value,
+      maxColors: limit, dither: dither.value, cleanup: cleanup.value,
       fixSpurs: fixSpurs.value,
     }
     return { source: image, palette: palettes.current, ...grid, crop: region, params }
@@ -110,7 +135,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (!revision) return null
     return {
       schemaVersion: 1, source: revision.source.file, pattern: revision.pattern, crop: revision.crop,
-      aspectLocked: revision.aspectLocked, pitchMm: pitchEstimated.value ? undefined : pitchMm.value,
+      aspectLocked: revision.aspectLocked, sizeAnchor: revision.sizeAnchor,
+      pitchMm: pitchEstimated.value ? undefined : pitchMm.value,
       edited: edited.value,
     }
   }
@@ -166,8 +192,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     try {
       mode.value = params.mode
       mergeRadius.value = params.mergeRadius
-      protectLines.value = params.protectLines
-      edgeEnhancement.value = params.edgeEnhancement
+      lines.value = lineSettings(params)
       fixSpurs.value = params.fixSpurs
       maxColors.value = params.maxColors
       dither.value = params.dither
@@ -176,7 +201,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       crop.value = revision.crop
       gridSize.value = { width, height }
       aspectLocked.value = revision.aspectLocked
-      sizeAnchor = revision.sizeAnchor ?? 'width'
+      sizeAnchor = revision.sizeAnchor
       palettes.selectSnapshot(revision.pattern.palette)
     } finally {
       replacing = false
@@ -498,7 +523,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   })
 
   return {
-    source, busy, error, storageError, saving, importFile, restore, snapshot, mode, mergeRadius, protectLines, edgeEnhancement, maxColors,
+    source, busy, error, storageError, saving, importFile, restore, snapshot, mode, mergeRadius, edgeEffect, detailEffect, maxColors,
     dither, cleanup, fixSpurs, gridSize, setGrid, aspectLocked, lockAspect, crop, setCrop, pitchMm, pitchEstimated, setPitch,
     pattern, patternOriginal, materials, hasGenerated, converting, convertError, generate, sourceName, invalidSize, pendingUpdate,
     candidatePattern, edited, reviewNeeded, keepCurrent, acceptCandidate, applyEditedMatrix,

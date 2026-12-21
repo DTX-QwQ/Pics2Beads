@@ -36,6 +36,14 @@ fn flag(value: JsValue, name: &str) -> Result<bool, JsError> {
         .ok_or_else(|| JsError::new(&format!("{name}开关应为布尔值。")))
 }
 
+fn optional_flag(value: JsValue, name: &str) -> Result<bool, JsError> {
+    if value.is_undefined() {
+        Ok(false)
+    } else {
+        flag(value, name)
+    }
+}
+
 #[wasm_bindgen(typescript_custom_section)]
 const SETTINGS_TYPE: &str = r#"
 export interface ConversionSettings {
@@ -43,6 +51,8 @@ export interface ConversionSettings {
     mergeRadius: number;
     protectLines: boolean;
     edgeEnhancement?: boolean;
+    rotSpriteContour?: boolean;
+    rotSpritePoints?: boolean;
     fixSpurs?: boolean;
     dither: boolean;
     cleanup: boolean;
@@ -64,6 +74,10 @@ extern "C" {
     fn protect_lines(settings: &ConversionSettings) -> JsValue;
     #[wasm_bindgen(method, getter, js_name = edgeEnhancement)]
     fn edge_enhancement(settings: &ConversionSettings) -> JsValue;
+    #[wasm_bindgen(method, getter, js_name = rotSpriteContour)]
+    fn rot_sprite_contour(settings: &ConversionSettings) -> JsValue;
+    #[wasm_bindgen(method, getter, js_name = rotSpritePoints)]
+    fn rot_sprite_points(settings: &ConversionSettings) -> JsValue;
     #[wasm_bindgen(method, getter, js_name = fixSpurs)]
     fn fix_spurs(settings: &ConversionSettings) -> JsValue;
     #[wasm_bindgen(method, getter, js_name = maxColors)]
@@ -179,8 +193,6 @@ impl BeadImage {
             Some("clusterOutline") => ConversionMode::ClusterOutline,
             _ => return Err(JsError::new("转换模式无效。")),
         };
-        let edge_enhancement = settings.edge_enhancement();
-        let fix_spurs = settings.fix_spurs();
         self.run(
             width,
             height,
@@ -194,10 +206,13 @@ impl BeadImage {
                     .as_f64()
                     .ok_or_else(|| JsError::new("合并半径应为数值。"))?,
                 protect_lines: flag(settings.protect_lines(), "保护细线")?,
-                // Older callers omit this optional enhancement.
-                edge_enhancement: !edge_enhancement.is_undefined()
-                    && flag(edge_enhancement, "边缘增强")?,
-                fix_spurs: !fix_spurs.is_undefined() && flag(fix_spurs, "修整边缘毛刺")?,
+                edge_enhancement: optional_flag(settings.edge_enhancement(), "边缘增强")?,
+                rot_sprite_contour: optional_flag(settings.rot_sprite_contour(), "RotSprite 轮廓")?,
+                rot_sprite_points: optional_flag(
+                    settings.rot_sprite_points(),
+                    "RotSprite 单点恢复",
+                )?,
+                fix_spurs: optional_flag(settings.fix_spurs(), "修整边缘毛刺")?,
                 dither: flag(settings.dither(), "抖动")?,
                 cleanup: flag(settings.cleanup(), "清理")?,
             },

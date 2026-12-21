@@ -80,6 +80,8 @@ export interface ConversionSettings {
   mergeRadius: number
   protectLines: boolean
   edgeEnhancement: boolean
+  rotSpriteContour: boolean
+  rotSpritePoints: boolean
   fixSpurs: boolean
   maxColors: number | 'all'
   dither: boolean
@@ -88,6 +90,7 @@ export interface ConversionSettings {
 
 export const defaultSettings: Readonly<ConversionSettings> = Object.freeze({
   mode: 'clusterOutline', mergeRadius: 0.06, protectLines: true, edgeEnhancement: false,
+  rotSpriteContour: false, rotSpritePoints: false,
   maxColors: 32, dither: false, cleanup: false, fixSpurs: false,
 })
 
@@ -102,7 +105,8 @@ function readSettings(value: unknown): Readonly<ConversionSettings> {
   if (params.maxColors !== 'all' && (!Number.isSafeInteger(params.maxColors) || params.maxColors < 1)) {
     throw new Error('最多用色应为正整数或全色。')
   }
-  if ([params.protectLines, params.edgeEnhancement, params.dither, params.cleanup, params.fixSpurs].some(v => typeof v !== 'boolean')) {
+  if ([params.protectLines, params.edgeEnhancement, params.rotSpriteContour, params.rotSpritePoints,
+    params.dither, params.cleanup, params.fixSpurs].some(v => typeof v !== 'boolean')) {
     throw new Error('作品转换开关应为布尔值。')
   }
   return Object.freeze(params)

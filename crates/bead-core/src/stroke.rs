@@ -2,7 +2,7 @@ use super::{distance_squared, tied, ColorVote, Field, Label, LabelRows};
 
 pub(super) const SUB: usize = 8;
 pub(super) const MIN_INK: f64 = 1.0 / SUB as f64;
-const SIDE: usize = 3 * SUB;
+pub(super) const SIDE: usize = 3 * SUB;
 type Point = (i32, i32);
 type Lab = [f64; 3];
 pub(super) const DIRECTIONS: [Point; 4] = [(1, 0), (0, 1), (1, 1), (1, -1)];
@@ -146,7 +146,7 @@ impl Patch {
     }
 
     /// Record exactly which adjacent target cells this connected stroke enters.
-    fn label_component(
+    pub(super) fn label_component(
         &self,
         p: Point,
         color: u32,

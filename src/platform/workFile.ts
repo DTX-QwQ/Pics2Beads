@@ -1,5 +1,5 @@
 import { createPattern, type Pattern } from '../models/pattern'
-import { defaultPitchMm } from '../models/dimensions'
+import { defaultPitchMm, type SizeAnchor } from '../models/dimensions'
 import type { CropRegion } from '../workers/messages'
 import { saveFile } from './files'
 
@@ -11,6 +11,7 @@ export interface SavedWork {
   crop?: CropRegion
   pitchMm?: number
   aspectLocked?: boolean
+  sizeAnchor?: SizeAnchor
   edited?: boolean
 }
 
@@ -41,12 +42,15 @@ export function parseSavedWork(value: unknown) {
   const pitchMm = record.pitchMm === undefined ? defaultPitchMm : record.pitchMm
   if (!Number.isFinite(pitchMm) || pitchMm <= 0) throw new Error('作品格距无效。')
   if (record.aspectLocked !== undefined && typeof record.aspectLocked !== 'boolean') throw new Error('作品比例锁定设置无效。')
+  if (record.sizeAnchor !== undefined && !['width', 'height', 'longEdge'].includes(record.sizeAnchor)) {
+    throw new Error('作品尺寸依据无效。')
+  }
   if (record.edited !== undefined && typeof record.edited !== 'boolean') throw new Error('作品编辑标记无效。')
   const file = record.source instanceof File ? record.source : embeddedImage(record.source)
   if (!file.size) throw new Error('作品中的原图为空。')
   return {
     file, pattern, crop: record.crop, pitchMm, pitchEstimated: record.pitchMm === undefined,
-    aspectLocked: record.aspectLocked ?? true, edited: record.edited ?? false,
+    aspectLocked: record.aspectLocked ?? true, sizeAnchor: record.sizeAnchor ?? 'width', edited: record.edited ?? false,
   }
 }
 

@@ -251,20 +251,25 @@ test('恢复旧作品沿用已存矩阵，新作品往返保留转换模式、�
   const saved = { width: 2, height: 2, palette: redBlue, matrix: [2, 1, 0, 2] }
   assert.equal(defaultSettings.mode, 'clusterOutline')
   assert.equal(defaultSettings.edgeEnhancement, false)
+  assert.equal(defaultSettings.rotSpriteContour, false)
+  assert.equal(defaultSettings.rotSpritePoints, false)
   const legacy = createPattern({ ...saved, params: { maxColors: 8 } })
   assert.deepEqual(legacy.params, {
     mode: 'classic', mergeRadius: 0.06, protectLines: true, edgeEnhancement: false,
+    rotSpriteContour: false, rotSpritePoints: false,
     maxColors: 8, dither: false, cleanup: false, fixSpurs: false,
   })
   assert.deepEqual(legacy.matrix, saved.matrix)
   const olderClustered = createPattern({ ...saved, params: { mode: 'clusterOutline' } })
   assert.equal(olderClustered.params.edgeEnhancement, false)
   assert.deepEqual(olderClustered.matrix, saved.matrix)
-  const params = { ...legacy.params, mode: 'clusterOutline', mergeRadius: 0.09, protectLines: false, edgeEnhancement: true, fixSpurs: true }
+  const params = { ...legacy.params, mode: 'clusterOutline', mergeRadius: 0.09, protectLines: false, edgeEnhancement: true,
+    rotSpriteContour: true, rotSpritePoints: true, fixSpurs: true }
   const clustered = createPattern({ ...saved, params, sourceClusterCount: 5 })
   assert.deepEqual(createPattern(JSON.parse(JSON.stringify(clustered))), clustered)
   assert.equal(countMaterials(clustered).actualColors, 2)
-  for (const update of [{ mode: 'unknown' }, { mergeRadius: 0.13 }, { protectLines: 'false' }, { edgeEnhancement: 'false' }, { fixSpurs: 'false' }]) {
+  for (const update of [{ mode: 'unknown' }, { mergeRadius: 0.13 }, { protectLines: 'false' }, { edgeEnhancement: 'false' },
+    { rotSpriteContour: 1 }, { rotSpritePoints: 'true' }, { fixSpurs: 'false' }]) {
     assert.throws(() => createPattern({ ...saved, params: { ...params, ...update } }))
   }
 })

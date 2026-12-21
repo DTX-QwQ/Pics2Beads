@@ -35,16 +35,8 @@ pub(super) fn convert(
         .iter()
         .map(|&center| nearest(center, &colors, 0..colors.len()))
         .collect();
-    let vote = |mapping: &[usize]| {
-        cluster_vote::vote(
-            &source,
-            &coverage,
-            mapping,
-            options.protect_lines,
-            options.edge_enhancement,
-            options.dither || options.cleanup,
-        )
-    };
+    let vote =
+        |mapping: &[usize]| cluster_vote::vote(&source, &coverage, mapping, &colors, options, None);
     let mut winners = vote(&mapping)?;
     let mut hits = vec![0; colors.len()];
     let mut promoted = vec![0; colors.len()];
@@ -81,6 +73,11 @@ pub(super) fn convert(
     }
     if options.cleanup {
         matrix = cleanup::clean_isolated(&matrix, width, |i| winners[i].protected)?;
+    }
+    if options.fix_spurs {
+        crate::spurs::refine(&mut matrix, image, crop, grid, palette, |i| {
+            (options.rot_sprite_contour || options.rot_sprite_points) && winners[i].protected
+        });
     }
     Ok(ConversionResult {
         matrix,

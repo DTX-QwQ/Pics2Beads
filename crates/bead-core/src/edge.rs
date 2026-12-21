@@ -114,7 +114,7 @@ impl Axis {
 const FIRST_COLUMN: u64 = 0x0101_0101_0101_0101;
 const LAST_COLUMN: u64 = FIRST_COLUMN << 7;
 
-fn connected(mask: u64, mut found: u64) -> u64 {
+pub(super) fn connected(mask: u64, mut found: u64) -> u64 {
     debug_assert_eq!(SUB, 8);
     loop {
         let across = found | ((found & !LAST_COLUMN) << 1) | ((found & !FIRST_COLUMN) >> 1);
@@ -126,7 +126,7 @@ fn connected(mask: u64, mut found: u64) -> u64 {
     }
 }
 
-fn color_mask(patch: &Patch, color: u32, tile_pos: Point) -> u64 {
+pub(super) fn color_mask(patch: &Patch, color: u32, tile_pos: Point) -> u64 {
     let tile = SUB as i32;
     let mut mask = 0_u64;
     for y in 0..tile {

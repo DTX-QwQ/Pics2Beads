@@ -18,6 +18,9 @@ test('缺格距的旧作品沿用原格数、色卡、编辑矩阵和原图，�
   assert.deepEqual([work.pattern.width, work.pattern.height], [2, 2])
   assert.deepEqual(work.pattern.matrix, [1, 2, 1, 2])
   assert.equal(work.pattern.params.mode, 'classic')
+  assert.equal(work.pattern.params.rotSpriteContour, false)
+  assert.equal(work.pattern.params.rotSpritePoints, false)
+  assert.equal(work.sizeAnchor, 'width')
   assert.equal(work.pattern.params.maxColors, 8)
   assert.equal(work.edited, true)
   assert.equal(work.pitchEstimated, true)
@@ -25,10 +28,29 @@ test('缺格距的旧作品沿用原格数、色卡、编辑矩阵和原图，�
   assert.equal(work.file.name, '一个空格.png')
   assert.deepEqual(Buffer.from(await work.file.arrayBuffer()), readFileSync(new URL('./fixtures/一个空格.png', import.meta.url)))
   const corrected = parseSavedWork({
-    schemaVersion: 1, pattern: work.pattern, source: work.file, edited: true, pitchMm: 2.6,
+    schemaVersion: 1, pattern: work.pattern, source: work.file, edited: true, pitchMm: 2.6, sizeAnchor: 'longEdge',
   })
+  assert.equal(corrected.sizeAnchor, 'longEdge')
   assert.equal(corrected.pitchEstimated, false)
   assert.deepEqual(corrected.pattern, work.pattern)
+})
+
+test('两种模式的 24 种菜单组合随手工矩阵保存，面积均色保留之前的细线选项', async () => {
+  const saved = JSON.parse(await fixture('旧版无格距').text())
+  for (const mode of ['classic', 'clusterOutline']) {
+    for (let edge = 0; edge < 4; edge++) {
+      for (let detail = 0; detail < (mode === 'classic' ? 2 : 4); detail++) {
+        const params = { mode, edgeEnhancement: !!(edge & 1), rotSpriteContour: !!(edge & 2),
+          protectLines: mode === 'classic' || !!(detail & 2), rotSpritePoints: !!(detail & 1) }
+        const data = { ...saved, pattern: { ...saved.pattern, params } }
+        const work = await readWorkFile(new File([JSON.stringify(data)], 'effects.pics2beads.json'))
+        for (const [key, value] of Object.entries(params)) assert.equal(work.pattern.params[key], value)
+        assert.equal(work.edited, true)
+        assert.deepEqual(work.pattern.matrix, saved.pattern.matrix)
+        assert.deepEqual(work.pattern.palette, saved.pattern.palette)
+      }
+    }
+  }
 })
 
 test('相同 id 和版本的倒序色卡按作品内的顺序计数', async () => {
@@ -45,7 +67,7 @@ test('拒绝错误的版本、尺寸、矩阵、参数、色卡、原图编码�
   const work = JSON.parse(await fixture('旧版无格距').text())
   for (const fields of [
     { schemaVersion: 2 }, { schemaVersion: '1' }, { pitchMm: null }, { pitchMm: 0 },
-    { aspectLocked: 1 }, { edited: 'false' }, { source: null }, { source: { ...work.source, base64: '???' } },
+    { aspectLocked: 1 }, { sizeAnchor: 'shortEdge' }, { edited: 'false' }, { source: null }, { source: { ...work.source, base64: '???' } },
   ]) {
     assert.throws(() => parseSavedWork({ ...work, ...fields }))
   }
