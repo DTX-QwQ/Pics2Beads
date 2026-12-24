@@ -1,4 +1,5 @@
 import type { Grid } from './dimensions'
+import type { Pattern } from './pattern'
 
 export interface Point { x: number; y: number }
 export interface GridView { left: number; top: number; cell: number }
@@ -15,6 +16,36 @@ export function gridPoint(view: GridView, point: Point): Point {
 export function cellAt(point: Point, grid: Grid): Point | null {
   return point.x >= 0 && point.x < grid.width && point.y >= 0 && point.y < grid.height
     ? { x: Math.floor(point.x), y: Math.floor(point.y) } : null
+}
+
+/** A regular click selects a palette index. Keep all of its islands on the first Ctrl click. */
+export function toggleColorRegion({ width, matrix }: Pattern, start: number, selected: ReadonlySet<number> | number): ReadonlySet<number> {
+  const color = matrix[start]
+  if (!color && typeof selected !== 'number') return selected
+  const next = typeof selected === 'number' ? new Set<number>() : new Set(selected)
+  if (typeof selected === 'number' && selected > 0) {
+    matrix.forEach((index, position) => { if (index === selected) next.add(position) })
+  }
+  if (!color) return next
+  const remove = next.has(start)
+  const stack: number[] = []
+  // Selections always contain whole regions, so the new membership doubles as a visited flag.
+  function visit(position: number) {
+    if (matrix[position] !== color || next.has(position) !== remove) return
+    if (remove) next.delete(position)
+    else next.add(position)
+    stack.push(position)
+  }
+  visit(start)
+  while (stack.length) {
+    const position = stack.pop()!
+    const x = position % width
+    if (x > 0) visit(position - 1)
+    if (x < width - 1) visit(position + 1)
+    if (position >= width) visit(position - width)
+    if (position + width < matrix.length) visit(position + width)
+  }
+  return next
 }
 
 /** Rasterize the closed lasso at cell centers, using the even-odd rule for crossed loops. */

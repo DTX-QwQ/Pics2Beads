@@ -10,7 +10,7 @@ import { exportFile } from './render/patternExport'
 import { saveFile } from './platform/files'
 
 const repo = 'https://github.com/DTX-QwQ/Pics2Beads'
-const download = repo + '/releases/download/v0.1.2/'
+const download = repo + '/releases/download/v0.1.3/'
 const web = '/Pics2Beads/'
 const installer = useTemplateRef('installer')
 const { progress, active, scrolled, manual, select } = useShowcase()
@@ -110,7 +110,7 @@ async function downloadExample(format: 'png' | 'csv') {
       <div class="downloads">
         <h2 id="download-title">下载客户端</h2>
         <button type="button" aria-label="关闭" @click="installer?.close()"><WorkbenchIcon name="close" /></button>
-        <a :href="download + 'Pics2Beads_0.1.2_x64-setup.exe'">
+        <a :href="download + 'Pics2Beads_0.1.3_x64-setup.exe'">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M1 1h8v8H1zm10 0h8v8h-8zM1 11h8v8H1zm10 0h8v8h-8z"/></svg>
           下载 Windows 版 <span>x64 · EXE</span><WorkbenchIcon name="export" />
         </a>

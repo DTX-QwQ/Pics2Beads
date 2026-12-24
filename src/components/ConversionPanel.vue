@@ -48,6 +48,11 @@ function editCustomLimit(event: Event) {
   updateLimit()
 }
 
+function finishNumber(event: KeyboardEvent) {
+  const field = event.target
+  if (workspace.reviewNeeded && !event.isComposing && field instanceof HTMLInputElement && field.type === 'number') field.blur()
+}
+
 // Android can send a range input at touch-down, before it recognises a vertical scroll.
 let radiusTouch: { id: number; x: number; y: number; value: number } | null = null
 
@@ -110,7 +115,7 @@ async function locate(id: string) {
 </script>
 
 <template>
-  <aside class="inspector" :class="{ collapsed }" aria-label="转换设置">
+  <aside class="inspector" :class="{ collapsed }" aria-label="转换设置" @keydown.enter="finishNumber">
     <header class="settings-header">
       <GlassTrack role="tablist" aria-label="设置分组" @keydown="tabKey">
         <button v-for="tab in tabs" :id="tab.id + '-tab'" :key="tab.id" type="button" role="tab"

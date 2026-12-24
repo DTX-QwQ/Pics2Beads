@@ -55,7 +55,8 @@ export async function loadWork(file?: File) {
   return { ...fields, source, crop }
 }
 
-export async function saveCurrentWork(work: SavedWork, isLatest: () => boolean): Promise<void> {
+/** Exiting clears only the automatic recovery slot, in the same queue as edits. */
+export async function saveCurrentWork(work: SavedWork | null, isLatest: () => boolean): Promise<void> {
   const db = await database()
   // Skip superseded snapshots before enqueueing. IndexedDB then serializes
   // readwrite transactions on this store in creation order.
@@ -64,7 +65,9 @@ export async function saveCurrentWork(work: SavedWork, isLatest: () => boolean):
     const tx = db.transaction('workspace', 'readwrite')
     tx.oncomplete = () => resolve()
     tx.onabort = () => reject(tx.error)
-    tx.objectStore('workspace').put(work, 'current')
+    const store = tx.objectStore('workspace')
+    if (work) store.put(work, 'current')
+    else store.delete('current')
     // This is the only request. Start committing now, before a fast reload
     // can discard pending request callbacks. Report success only on complete.
     tx.commit?.()

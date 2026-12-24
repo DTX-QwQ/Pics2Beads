@@ -47,10 +47,12 @@ interface GridWindow {
   x0: number; x1: number; y0: number; y1: number
 }
 
+type Highlight = { cellPixels: number } & ({ index: number } | { positions: ReadonlySet<number> })
+
 /** The editor can draw just its visible cells. Exports use the whole committed matrix. */
 export function paintGrid(context: CanvasRenderingContext2D, pattern: Pattern, showCodes: boolean, majorGridLines = false,
   visible?: GridWindow, stroke?: { positions: ReadonlySet<number>; color: number },
-  highlight?: { index: number; cellPixels: number }) {
+  highlight?: Highlight) {
   const { width, height, matrix, palette } = pattern
   const { x0, x1, y0, y1 } = visible ?? { x0: 0, x1: width, y0: 0, y1: height }
   const w = width * cellSize
@@ -58,6 +60,9 @@ export function paintGrid(context: CanvasRenderingContext2D, pattern: Pattern, s
   const inks = showCodes ? palette.colors.map(color => labelColor(color.hex)) : []
   const outline = highlight ? new Path2D() : null
   const indexAt = (position: number) => stroke?.positions.has(position) ? stroke.color : matrix[position]
+  const selected = highlight && ('index' in highlight
+    ? (position: number) => indexAt(position) === highlight.index
+    : (position: number) => highlight.positions.has(position))
   function edge(x: number, y: number, endX: number, endY: number) {
     outline!.moveTo(x, y)
     outline!.lineTo(endX, endY)
@@ -83,12 +88,12 @@ export function paintGrid(context: CanvasRenderingContext2D, pattern: Pattern, s
       const color = palette.colors[index - 1]
       context.fillStyle = color.hex
       context.fillRect(left, top, cellSize, cellSize)
-      if (highlight && index === highlight.index) {
+      if (selected?.(position)) {
         const right = left + cellSize, bottom = top + cellSize
-        if (x === 0 || indexAt(position - 1) !== index) edge(left, top, left, bottom)
-        if (x === width - 1 || indexAt(position + 1) !== index) edge(right, top, right, bottom)
-        if (y === 0 || indexAt(position - width) !== index) edge(left, top, right, top)
-        if (y === height - 1 || indexAt(position + width) !== index) edge(left, bottom, right, bottom)
+        if (x === 0 || !selected(position - 1)) edge(left, top, left, bottom)
+        if (x === width - 1 || !selected(position + 1)) edge(right, top, right, bottom)
+        if (y === 0 || !selected(position - width)) edge(left, top, right, top)
+        if (y === height - 1 || !selected(position + width)) edge(left, bottom, right, bottom)
       }
       if (showCodes) {
         context.fillStyle = inks[index - 1]

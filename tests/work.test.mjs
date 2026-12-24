@@ -6,7 +6,7 @@ import { countMaterials } from '../src/models/pattern.ts'
 
 const { module: { parseSavedWork, readWorkFile } } = await runnerImport('./src/platform/workFile.ts')
 const { module: { validCrop, saveCurrentWork } } = await runnerImport('./src/platform/currentWork.ts')
-const { module: { paintOriginal } } = await runnerImport('./src/render/patternCanvas.ts')
+const { module: { cellSize, paintGrid, paintOriginal } } = await runnerImport('./src/render/patternCanvas.ts')
 
 function fixture(name) {
   const file = name + '.pics2beads.json'
@@ -110,10 +110,39 @@ test('原图对照沿用图纸原点和每格显示大小，小数裁剪与解�
   ])
 })
 
-test('数据库延迟打开时跳过过期存档，最新写入立即请求提交并等待完成', async t => {
+test('相邻异色块只画选区外轮廓，取消其中一块后恢复公共边，放大裁切不加边', async t => {
+  const { pattern } = await readWorkFile(fixture('旧版无格距'))
+  const edges = []
+  const previous = globalThis.Path2D
+  globalThis.Path2D = class {
+    moveTo(x, y) { this.start = [x / cellSize, y / cellSize] }
+    lineTo(x, y) { edges.push([...this.start, x / cellSize, y / cellSize]) }
+  }
+  t.after(() => {
+    if (previous === undefined) delete globalThis.Path2D
+    else globalThis.Path2D = previous
+  })
+  const ctx = {
+    save() {}, restore() {}, fillRect() {}, strokeRect() {}, stroke() {}, getTransform: () => ({ a: 1 }),
+  }
+  function outline(positions, visible) {
+    edges.length = 0
+    paintGrid(ctx, pattern, false, false, visible, undefined, { cellPixels: 32, positions: new Set(positions) })
+    return edges
+  }
+  assert.equal(outline([0, 1, 2, 3]).length, 8)
+  assert.ok(edges.every(([x, y, x2, y2]) => x === x2 ? x !== 1 : y === y2 && y !== 1))
+  assert.deepEqual(outline([0, 1, 2, 3], { x0: 0, x1: 1, y0: 0, y1: 1 }), [[0, 0, 0, 1], [0, 0, 1, 0]])
+  assert.deepEqual(outline([0, 2]).filter(([x, , x2]) => x === 1 && x2 === 1), [[1, 0, 1, 1], [1, 1, 1, 2]])
+})
+
+test('数据库延迟打开时跳过过期存档，最新写入和退出清除按顺序提交', async t => {
   const calls = []
   const tx = {
-    objectStore: () => ({ put: (work, key) => calls.push([key, work.pitchMm]) }),
+    objectStore: () => ({
+      put: (work, key) => calls.push([key, work.pitchMm]),
+      delete: key => calls.push(['delete', key]),
+    }),
     commit: () => calls.push('commit'),
   }
   const db = { transaction: () => tx, close() {} }
@@ -136,4 +165,15 @@ test('数据库延迟打开时跳过过期存档，最新写入立即请求提�
   assert.equal(await Promise.race([last, Promise.resolve('pending')]), 'pending')
   tx.oncomplete()
   await last
+
+  const stale = saveCurrentWork({ pitchMm: 3 }, () => version === 2)
+  version++
+  const exit = saveCurrentWork(null, () => version === 3)
+  await stale
+  assert.deepEqual(calls, [['current', 5], 'commit', ['delete', 'current'], 'commit'])
+  assert.equal(await Promise.race([exit, Promise.resolve('pending')]), 'pending')
+  tx.oncomplete()
+  await exit
+  await saveCurrentWork(null, () => false)
+  assert.equal(calls.length, 4)
 })

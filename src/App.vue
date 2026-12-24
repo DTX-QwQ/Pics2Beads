@@ -5,18 +5,18 @@ import CropAction from './components/CropAction.vue'
 import ImportArea from './components/ImportArea.vue'
 import OriginalPreview from './components/OriginalPreview.vue'
 import WorkbenchDialog from './components/WorkbenchDialog.vue'
+import WorkChangeDialog from './components/WorkChangeDialog.vue'
 import ConversionPanel from './components/ConversionPanel.vue'
 import ExportDialog from './components/ExportDialog.vue'
 import MaterialList from './components/MaterialList.vue'
-import PatternCanvas from './components/PatternCanvas.vue'
 import PatternEditor from './components/PatternEditor.vue'
 import PreviewSplitter from './components/PreviewSplitter.vue'
+import ReviewDialog from './components/ReviewDialog.vue'
 import WorkbenchIcon from './components/WorkbenchIcon.vue'
 import { nativeApp, pickImage, pickWorkFile } from './platform/files'
 import { prepareOffline } from './platform/offline'
 import { saveWorkFile } from './platform/workFile'
 import { fullSizeCm } from './models/dimensions'
-import type { Pattern } from './models/pattern'
 import { useWorkspaceStore } from './stores/workspace'
 import { vSheen } from './ui/sheen'
 
@@ -24,6 +24,8 @@ const workspace = useWorkspaceStore()
 const { source, busy, error, pattern, materials } = storeToRefs(workspace)
 const dragDepth = ref(0)
 const fileInfo = ref<InstanceType<typeof WorkbenchDialog>>()
+const change = ref<InstanceType<typeof WorkChangeDialog>>()
+const review = ref<InstanceType<typeof ReviewDialog>>()
 const editor = ref<InstanceType<typeof PatternEditor>>()
 const defaultPreviewShare = 75
 const previewShare = ref(defaultPreviewShare)
@@ -38,11 +40,7 @@ const replaceButton = ref<HTMLButtonElement>()
 const notice = computed(() => workFileError.value || pickerError.value || error.value || workspace.storageError)
 const viewingGrid = computed(() => !!pattern.value && !viewOriginal.value)
 const sheetLimit = computed(() => pattern.value?.params.maxColors)
-// Keep the last preview in place during recomputation. Only the fresh candidate can be applied.
-const reviewPreview = computed<Pattern | null>(previous => {
-  if (!workspace.reviewNeeded) return null
-  return workspace.candidatePattern ?? (workspace.converting ? previous ?? null : null)
-})
+const reviewPreview = computed(() => workspace.invalidSize || adjustingRadius.value ? null : workspace.candidatePattern)
 const numbers = new Intl.NumberFormat('zh-CN')
 // Small images may finish converting between two input events in the same drag.
 const pendingUpdate = computed(() => workspace.pendingUpdate || (!!pattern.value && adjustingRadius.value))
@@ -88,16 +86,25 @@ async function openWork() {
 
 async function downloadWork() {
   const work = workspace.snapshot()
-  if (!work || downloading.value) return
+  if (!work || downloading.value) return false
   downloading.value = true
   workFileError.value = ''
   try {
-    await saveWorkFile(work)
+    return await saveWorkFile(work)
   } catch (cause) {
     workFileError.value = nativeApp && cause instanceof Error ? cause.message : '无法保存作品，请检查原图是否可读和保存权限。'
+    return false
   } finally {
     downloading.value = false
   }
+}
+
+function exitWork() {
+  pickerError.value = workFileError.value = ''
+  adjustingRadius.value = majorGridLines.value = false
+  previewShare.value = defaultPreviewShare
+  void workspace.exitWork()
+  window.scrollTo(0, 0)
 }
 
 function togglePreview() {
@@ -144,7 +151,9 @@ function enter(event: DragEvent) {
 function drop(event: DragEvent) {
   dragDepth.value = 0
   const file = event.dataTransfer?.files[0]
-  if (file) void importImage(file)
+  if (!file || busy.value || downloading.value) return
+  if (source.value) change.value?.open('replace', file)
+  else void importImage(file)
 }
 function preventFileNavigation(event: DragEvent) {
   if (isFileDrag(event)) event.preventDefault()
@@ -171,10 +180,22 @@ onUnmounted(() => {
   <div v-if="!source" class="studio-background" aria-hidden="true"></div>
   <header class="app-bar" :class="{ landing: !source }">
     <div class="bar-inner" :class="{ 'has-sheet': pattern }">
-      <div class="brand">
-        <img class="brand-symbol" src="/beads.svg" alt="" width="36" height="36" />
-        <span>拼豆工坊<small v-if="offlineStatus" role="status" class="offline-status"
-          :title="offlineStatus === '离线未就绪' ? '请联网后在 HTTPS 或本机地址刷新重试' : undefined">{{ offlineStatus }}</small></span>
+      <div class="bar-start">
+        <div class="brand">
+          <img class="brand-symbol" src="/beads.svg" alt="" width="36" height="36" />
+          <span>拼豆工坊<small v-if="offlineStatus" role="status" class="offline-status"
+            :title="offlineStatus === '离线未就绪' ? '请联网后在 HTTPS 或本机地址刷新重试' : undefined">{{ offlineStatus }}</small></span>
+        </div>
+        <div v-if="source" class="source-actions" role="group" aria-label="切换作品">
+          <button class="view-button exit-button" type="button" aria-label="退出作品" title="退出作品" aria-haspopup="dialog"
+            :disabled="busy || downloading" @click="change?.open('exit')">
+            <WorkbenchIcon name="exit" :size="17" /><span>退出作品</span>
+          </button>
+          <button ref="replaceButton" class="view-button" type="button" aria-label="更换图片" title="更换图片" aria-haspopup="dialog"
+            :disabled="busy || downloading" @click="change?.open('replace')">
+            <WorkbenchIcon name="replace" :size="17" /><span>更换图片</span>
+          </button>
+        </div>
       </div>
       <button v-if="source" class="view-button file-button" type="button" aria-haspopup="dialog"
         :title="source.file.name" :aria-label="'图片信息，' + source.file.name" @click="fileInfo?.open($event)">
@@ -185,7 +206,8 @@ onUnmounted(() => {
           :class="{ pending: pendingUpdate, failed: pattern && workspace.storageError && !pendingUpdate }"
           :title="pendingUpdate ? '保存和导出仍使用已确认的图纸' : '当前图纸仅自动保存在本机工作台中'">
           <i aria-hidden="true"></i>
-          <a v-if="workspace.reviewNeeded" href="#review" title="查看重算预览" :aria-label="workStatus + '，查看重算预览'">{{ workStatus }}</a>
+          <button v-if="workspace.reviewNeeded" type="button" aria-haspopup="dialog" title="查看重算预览"
+            :aria-label="workStatus + '，查看重算预览'" @click="review?.open($event)">{{ workStatus }}</button>
           <template v-else>{{ workStatus }}</template>
         </span>
         <button v-sheen type="button" class="view-button" aria-label="打开作品" title="打开作品" @click="openWork">
@@ -200,6 +222,8 @@ onUnmounted(() => {
           :source-name="workspace.sourceName" :sheet="{ pattern, usage: materials, pitchMm: workspace.pitchMm, majorGridLines }" />
       </div>
     </div>
+    <WorkChangeDialog v-if="source" ref="change" :save="downloadWork" :save-error="workFileError"
+      @exit="exitWork" @replace="file => file ? importImage(file) : chooseFile()" />
     <WorkbenchDialog v-if="source" ref="fileInfo" title="图片信息">
       <div class="file-identity">
         <WorkbenchIcon name="file" :size="22" /><strong>{{ source.file.name }}</strong>
@@ -229,9 +253,6 @@ onUnmounted(() => {
             </dl>
             <div class="preview-actions">
               <CropAction :key="source.previewUrl" />
-              <button ref="replaceButton" type="button" class="view-button" @click="chooseFile">
-                <WorkbenchIcon name="replace" :size="16" />更换图片
-              </button>
             </div>
           </header>
           <div class="canvas-area">
@@ -264,19 +285,8 @@ onUnmounted(() => {
       </div>
 
       <ConversionPanel v-model:adjusting-radius="adjustingRadius" />
-      <section v-if="workspace.reviewNeeded" id="review" class="info-panel candidate-panel" aria-label="确认重新转换">
-        <h2>保留手工修改</h2>
-        <p>画布、用量、保存和导出沿用当前图纸。应用新图纸会替换手工修改。</p>
-        <details v-if="reviewPreview" open :aria-busy="workspace.converting">
-          <summary>预览新图纸 · {{ reviewPreview.width }} × {{ reviewPreview.height }} 格</summary>
-          <PatternCanvas :pattern="reviewPreview" :show-codes="false" :major-grid-lines="majorGridLines" />
-        </details>
-        <div class="review-actions">
-          <button class="view-button" type="button" @click="workspace.keepCurrent">保留当前图纸</button>
-          <button class="replace-button" type="button" :disabled="!workspace.candidatePattern || workspace.invalidSize"
-            @click="workspace.acceptCandidate">应用新图纸</button>
-        </div>
-      </section>
+      <ReviewDialog v-if="workspace.reviewNeeded && pattern && materials" ref="review"
+        :current="pattern" :usage="materials" :candidate="reviewPreview" :major-grid-lines="majorGridLines" />
     </div>
     <div v-if="dragDepth > 0" class="drop-overlay">
       <span><WorkbenchIcon name="drop" />松开以导入图片</span>

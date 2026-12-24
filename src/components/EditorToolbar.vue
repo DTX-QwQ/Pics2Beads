@@ -17,7 +17,8 @@ const tools = [
   <div class="editor-toolbar" role="group" aria-label="图纸编辑工具">
     <GlassTrack class="tool-strip" role="group" aria-label="当前工具">
       <button v-for="[id, label, key] in tools" :key="id" type="button" class="tool-button"
-        :aria-pressed="activeTool === id" :title="label + ' (' + key + ')'" @click="emit('selectTool', id)">
+        :aria-pressed="activeTool === id" :title="id === 'pointer' ? '指针 (V) · 按住 Ctrl 单击可多选色块' : label + ' (' + key + ')'"
+        @click="emit('selectTool', id)">
         <WorkbenchIcon :name="id" :size="17" />{{ label }}
       </button>
     </GlassTrack>

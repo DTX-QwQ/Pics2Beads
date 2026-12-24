@@ -1,7 +1,7 @@
 <script setup lang="ts">
 type Icon = 'image' | 'import' | 'replace' | 'file' | 'info' | 'shield' | 'frame' | 'warning' | 'drop' | 'palette' | 'grid' | 'export' | 'settings' | 'list'
   | 'pointer' | 'brush' | 'eraser' | 'picker' | 'pan' | 'undo' | 'redo' | 'minus' | 'plus' | 'folder' | 'save'
-  | 'crop' | 'lock' | 'unlock' | 'close' | 'chevron' | 'ruler' | 'effects'
+  | 'crop' | 'lock' | 'unlock' | 'close' | 'chevron' | 'ruler' | 'effects' | 'exit'
 defineProps<{ name: Icon; size?: number }>()
 </script>
 
@@ -20,6 +20,7 @@ defineProps<{ name: Icon; size?: number }>()
     <g v-else-if="name === 'settings'"><path d="M4 7h5m5 0h6M4 17h9m5 0h2" /><circle cx="11.5" cy="7" r="2.5" /><circle cx="15.5" cy="17" r="2.5" /></g>
     <g v-else-if="name === 'list'"><rect x="3.5" y="4" width="5" height="5" rx="1" /><rect x="3.5" y="15" width="5" height="5" rx="1" /><path d="M12 6.5h8M12 17.5h8" /></g>
     <g v-else-if="name === 'replace'"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4" /></g>
+    <path v-else-if="name === 'exit'" d="M11 4h7a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-7M15 12H3m5-5-5 5 5 5" />
     <g v-else-if="name === 'file'"><path d="M7 3.5h7l4.5 4.7V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z" /><path d="M13.5 4v5H18M9 13h6m-6 3h4" /></g>
     <g v-else-if="name === 'palette'"><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><rect x="13.5" y="13.5" width="7" height="7" rx="2" /></g>
     <g v-else-if="name === 'info'"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5" /><circle cx="12" cy="8" r=".8" fill="currentColor" stroke="none" /></g>

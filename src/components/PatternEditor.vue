@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import type { EditorTool } from '../models/editing'
-import { anchoredView, cellAt, fitGrid, gridPoint, LassoSelection, traceCells, type GridView, type Point } from '../models/gridViewport'
+import { anchoredView, cellAt, fitGrid, gridPoint, LassoSelection, toggleColorRegion, traceCells, type GridView, type Point } from '../models/gridViewport'
 import type { Pattern } from '../models/pattern'
 import { cellSize, paintGrid, paintOriginal } from '../render/patternCanvas'
 import { useWorkspaceStore } from '../stores/workspace'
@@ -19,6 +19,7 @@ const canvas = ref<HTMLCanvasElement>()
 const viewport = shallowRef({ width: 0, height: 0 })
 const view = shallowRef<GridView>({ left: 0, top: 0, cell: cellSize })
 const cursor = shallowRef<Point | null>(null)
+const regionCells = shallowRef<ReadonlySet<number>>(new Set())
 const lassoCount = ref<number | null>(null)
 const error = ref('')
 const minCell = computed(() => Math.min(4, fitGrid(props.pattern, viewport.value).cell))
@@ -28,7 +29,7 @@ type Lasso = { kind: 'lasso'; selection: LassoSelection; base: Pattern; color: n
 type Gesture =
   | { kind: 'stroke'; last: Point; base: Pattern; color: number; positions: Set<number> }
   | Lasso
-  | { kind: 'pick' }
+  | { kind: 'pick'; region: boolean }
   | { kind: 'pan'; start: Point; view: GridView }
   | { kind: 'pinch'; start: Point; distance: number; view: GridView }
 let gesture: Gesture | null = null
@@ -56,11 +57,15 @@ const readout = computed(() => {
 const lassoMode = computed(() => workspace.strokeMode === 'lasso' && (workspace.tool === 'brush' || workspace.tool === 'eraser'))
 const toolHint = computed(() => {
   if (lassoMode.value) return workspace.tool === 'eraser' ? '圈出范围，松手擦除' : '圈出范围，松手填充'
-  if (workspace.tool === 'pointer') return workspace.selectedMaterialIndex ? '再点同色取消' : '点选高亮'
+  if (workspace.tool === 'pointer') {
+    if (regionCells.value.size) return 'Ctrl + 单击增减色块 · Esc 清空'
+    return workspace.selectedMaterialIndex ? '再点同色取消' : '单击选同色 · Ctrl + 单击多选色块'
+  }
   return ''
 })
-const touchHint = computed(() => toolHint.value || ({
-  pointer: '', brush: '单指绘制', eraser: '单指擦除', picker: '轻点取色', pan: '单指平移',
+const touchHint = computed(() => lassoMode.value ? toolHint.value : ({
+  pointer: workspace.selectedMaterialIndex ? '再点同色取消' : '点选高亮',
+  brush: '单指绘制', eraser: '单指擦除', picker: '轻点取色', pan: '单指平移',
 })[workspace.tool])
 
 function fit() {
@@ -145,12 +150,14 @@ function draw() {
   }
   ctx.save()
   ctx.scale(cell / cellSize, cell / cellSize)
+  const highlight = workspace.highlightIndex ? { index: workspace.highlightIndex, cellPixels: cell }
+    : regionCells.value.size ? { positions: regionCells.value, cellPixels: cell } : undefined
   paintGrid(ctx, props.pattern, cell >= 24, props.majorGridLines, {
     x0: Math.max(0, Math.floor(-left / cell)), y0: Math.max(0, Math.floor(-top / cell)),
     x1: Math.min(props.pattern.width, Math.ceil((width - left) / cell)),
     y1: Math.min(props.pattern.height, Math.ceil((height - top) / cell)),
   }, gesture?.kind === 'stroke' ? gesture : undefined,
-  gesture?.kind !== 'lasso' && workspace.highlightIndex ? { index: workspace.highlightIndex, cellPixels: cell } : undefined)
+  gesture?.kind === 'lasso' ? undefined : highlight)
   ctx.restore()
   if (gesture?.kind === 'lasso') {
     drawLasso(ctx, gesture, cell)
@@ -170,10 +177,24 @@ function localPoint(event: MouseEvent): Point {
   return { x: event.clientX - rect.left, y: event.clientY - rect.top }
 }
 
-function pick(point: Point) {
-  const index = props.pattern.matrix[point.y * props.pattern.width + point.x]
-  if (workspace.tool === 'pointer') emit('inspectMaterial', index)
-  else if (index) workspace.selectInk(index)
+function clearRegions() {
+  if (regionCells.value.size) regionCells.value = new Set()
+}
+
+function pick(point: Point, region = false) {
+  const position = point.y * props.pattern.width + point.x
+  const index = props.pattern.matrix[position]
+  if (workspace.tool === 'pointer') {
+    if (region) {
+      if (!index) return
+      // Transfer the whole-color highlight before clearing the list's whole-sheet actions.
+      regionCells.value = toggleColorRegion(props.pattern, position, workspace.selectedMaterialIndex ?? regionCells.value)
+      workspace.selectedMaterialIndex = null
+    } else {
+      clearRegions()
+      emit('inspectMaterial', index)
+    }
+  } else if (index) workspace.selectInk(index)
   else workspace.tool = 'eraser'
 }
 
@@ -218,7 +239,10 @@ function down(event: PointerEvent) {
   const grid = gridPoint(view.value, point)
   cursor.value = cellAt(grid, props.pattern)
   if (!cursor.value && !lassoMode.value) return
-  if (workspace.tool === 'picker' || workspace.tool === 'pointer') { gesture = { kind: 'pick' }; return }
+  if (workspace.tool === 'picker' || workspace.tool === 'pointer') {
+    gesture = { kind: 'pick', region: event.ctrlKey }
+    return
+  }
   const base = workspace.beginStroke()
   if (!base) return
   const color = workspace.tool === 'eraser' ? 0 : workspace.brushIndex
@@ -278,7 +302,7 @@ function up(event: PointerEvent, cancelled = false) {
       if (cells.size) workspace.finishStroke(finished.base, cells, finished.color)
       else workspace.cancelStroke(finished.base)
     }
-  } else if (!cancelled && finished?.kind === 'pick' && cursor.value) pick(cursor.value)
+  } else if (!cancelled && finished?.kind === 'pick' && cursor.value) pick(cursor.value, finished.region)
   if (pointerPositions.size) startNavigation()
   if (event.pointerType === 'touch') cursor.value = null
   scheduleDraw()
@@ -302,6 +326,16 @@ function keydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.altKey || workspace.colorConflict || pointerPositions.size
     || target?.isContentEditable || target?.closest('input, select, textarea, dialog')) return
   const key = event.key.toLowerCase()
+  if (key === 'escape' && regionCells.value.size) {
+    event.preventDefault()
+    clearRegions()
+    return
+  }
+  if (event.ctrlKey && key === 'enter' && target === canvas.value && activeTool.value === 'pointer') {
+    event.preventDefault()
+    if (!event.repeat) pick(cursor.value ?? { x: 0, y: 0 }, true)
+    return
+  }
   if (event.ctrlKey || event.metaKey) {
     if (key !== 'z' && key !== 'y') return
     event.preventDefault()
@@ -364,11 +398,15 @@ watch([() => props.pattern.width, () => props.pattern.height], () => {
   if (gesture?.kind === 'pinch' || gesture?.kind === 'pan') startNavigation()
 })
 watch(() => props.pattern, () => {
+  clearRegions()
   if (gesture?.kind === 'stroke' || gesture?.kind === 'lasso' || gesture?.kind === 'pick') discardGesture()
   scheduleDraw()
 }, { flush: 'sync' })
 watch([() => workspace.tool, () => workspace.strokeMode], discardGesture, { flush: 'sync' })
-watch([view, cursor, () => props.majorGridLines, () => workspace.highlightIndex], scheduleDraw)
+watch([() => workspace.tool, () => workspace.selectedMaterialIndex], ([tool, index]) => {
+  if (index || (tool !== 'pointer' && tool !== 'pan')) clearRegions()
+})
+watch([view, cursor, regionCells, () => props.majorGridLines, () => workspace.highlightIndex], scheduleDraw)
 onMounted(() => {
   mounted = true
   measure()
@@ -406,7 +444,8 @@ onUnmounted(() => {
         <template v-else-if="readout">{{ readout }}</template>
         <template v-else><span class="pointer-copy">{{ toolHint || '滚轮缩放' }}</span><span class="touch-copy">{{ touchHint }} · 双指缩放</span></template>
       </span>
-      <output class="edit-feedback" aria-label="本次用量变化" :title="workspace.editFeedback">{{ workspace.editFeedback }}</output>
+      <output v-if="regionCells.size && !viewOriginal" class="edit-feedback" aria-label="选中格数" title="按 Esc 清空所选色块">已选 {{ regionCells.size.toLocaleString('zh-CN') }} 格</output>
+      <output v-else class="edit-feedback" aria-label="本次用量变化" :title="workspace.editFeedback">{{ workspace.editFeedback }}</output>
     </div>
     <div class="zoom-controls" role="group" aria-label="画布缩放">
       <button class="icon-button" type="button" title="缩小" aria-label="缩小" :disabled="view.cell <= minCell" @click="zoom(view.cell / 1.5)"><WorkbenchIcon name="minus" :size="15" /></button>
@@ -417,7 +456,7 @@ onUnmounted(() => {
   </div>
   <span id="grid-keyboard" class="sr-only">
     <template v-if="viewOriginal">方向键平移，加减键缩放。选择编辑工具可返回图纸。</template>
-    <template v-else>方向键选格，回车在当前格应用工具。V 指针，B 画笔，E 橡皮，I 取色，H 平移。Esc 取消圈选。</template>
+    <template v-else>方向键选格，回车在当前格应用工具。V 指针，B 画笔，E 橡皮，I 取色，H 平移。指针下按 Ctrl 加单击或回车可多选同色连通块。Esc 清空所选色块或取消圈选。</template>
   </span>
   <p v-if="error" class="error-note" role="alert">{{ error }}</p>
   <ColorLimitDialog v-if="workspace.colorConflict" />

@@ -156,12 +156,14 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     }
   }
 
-  function replaceCurrent(revision: Revision, modified: boolean) {
-    const oldCard = pattern.value?.palette
-    const nextCard = revision.pattern.palette
-    const oldCode = oldCard?.id === nextCard.id ? oldCard.colors[brushIndex.value - 1]?.code : undefined
-    const nextIndex = nextCard.colors.findIndex(color => color.code === oldCode)
-    brushIndex.value = nextIndex < 0 ? (revision.pattern.matrix.find(index => index > 0) ?? 1) : nextIndex + 1
+  function replaceCurrent(revision: Revision | null, modified: boolean) {
+    if (revision) {
+      const oldCard = pattern.value?.palette
+      const nextCard = revision.pattern.palette
+      const oldCode = oldCard?.id === nextCard.id ? oldCard.colors[brushIndex.value - 1]?.code : undefined
+      const nextIndex = nextCard.colors.findIndex(color => color.code === oldCode)
+      brushIndex.value = nextIndex < 0 ? (revision.pattern.matrix.find(index => index > 0) ?? 1) : nextIndex + 1
+    } else brushIndex.value = 1
     const previous = current.value?.source
     current.value = revision
     selectedMaterialIndex.value = null
@@ -185,8 +187,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     if (candidate.value && !invalidSize.value) accept(candidate.value)
   }
 
-  function restoreInputs(revision: Revision) {
-    const { params, width, height } = revision.pattern
+  function restoreInputs(revision: Revision | null) {
+    const params = revision?.pattern.params ?? defaultSettings
     deferredConversion = false
     replacing = true
     try {
@@ -197,12 +199,12 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       maxColors.value = params.maxColors
       dither.value = params.dither
       cleanup.value = params.cleanup
-      source.value = revision.source
-      crop.value = revision.crop
-      gridSize.value = { width, height }
-      aspectLocked.value = revision.aspectLocked
-      sizeAnchor = revision.sizeAnchor
-      palettes.selectSnapshot(revision.pattern.palette)
+      source.value = revision?.source ?? null
+      crop.value = revision?.crop ?? null
+      gridSize.value = revision ? { width: revision.pattern.width, height: revision.pattern.height } : null
+      aspectLocked.value = revision?.aspectLocked ?? true
+      sizeAnchor = revision?.sizeAnchor ?? 'width'
+      if (revision) palettes.selectSnapshot(revision.pattern.palette)
     } finally {
       replacing = false
     }
@@ -222,6 +224,31 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     const previous = source.value
     restoreInputs(current.value)
     if (previous && previous !== source.value) URL.revokeObjectURL(previous.previewUrl)
+  }
+
+  async function exitWork() {
+    // A late decode, conversion or autosave must not reopen an exited work.
+    ++lastRequest
+    ++taskId
+    ++workVersion
+    const id = ++saveId
+    client.dispose()
+    busy.value = saving.value = converting.value = hasGenerated.value = false
+    error.value = storageError.value = convertError.value = ''
+    const hadWork = !!current.value
+    if (source.value && source.value !== current.value?.source) URL.revokeObjectURL(source.value.previewUrl)
+    restoreInputs(null)
+    replaceCurrent(null, false)
+    invalidSize.value = pitchEstimated.value = false
+    pitchMm.value = defaultPitchMm
+    tool.value = 'brush'
+    strokeMode.value = 'freehand'
+    if (!hadWork) return
+    try {
+      await saveCurrentWork(null, () => id === saveId)
+    } catch {
+      if (id === saveId) storageError.value = '未能清除本机自动存档，刷新后可能会重新打开上次的作品。'
+    }
   }
 
   function selectInk(index: number) {
@@ -432,10 +459,10 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     void persist()
   }
 
-  function generate() {
+  async function generate() {
     if (!inputs.value || invalidSize.value || busy.value || converting.value || palettes.reading) return
     hasGenerated.value = true
-    void requestConversion()
+    await requestConversion()
   }
 
   async function restore(file?: File) {
@@ -523,7 +550,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   })
 
   return {
-    source, busy, error, storageError, saving, importFile, restore, snapshot, mode, mergeRadius, edgeEffect, detailEffect, maxColors,
+    source, busy, error, storageError, saving, importFile, restore, exitWork, snapshot, mode, mergeRadius, edgeEffect, detailEffect, maxColors,
     dither, cleanup, fixSpurs, gridSize, setGrid, aspectLocked, lockAspect, crop, setCrop, pitchMm, pitchEstimated, setPitch,
     pattern, patternOriginal, materials, hasGenerated, converting, convertError, generate, sourceName, invalidSize, pendingUpdate,
     candidatePattern, edited, reviewNeeded, keepCurrent, acceptCandidate, applyEditedMatrix,

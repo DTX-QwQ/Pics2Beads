@@ -2,14 +2,16 @@
 import { nextTick, ref, useId } from 'vue'
 import WorkbenchIcon from './WorkbenchIcon.vue'
 
-defineProps<{ title: string; wide?: boolean }>()
+defineProps<{ title: string; wide?: boolean; locked?: boolean }>()
+const emit = defineEmits<{ closed: [] }>()
 const titleId = useId()
 const dialog = ref<HTMLDialogElement>()
 const visible = ref(false)
 let opener: HTMLElement | null = null
 
-async function open(event: MouseEvent) {
-  opener = event.currentTarget as HTMLElement
+async function open(event?: MouseEvent) {
+  if (visible.value) return
+  opener = (event?.currentTarget ?? document.activeElement) as HTMLElement | null
   visible.value = true
   await nextTick()
   dialog.value?.showModal()
@@ -19,19 +21,27 @@ function closed() {
   visible.value = false
   opener?.focus({ preventScroll: true })
   opener = null
+  emit('closed')
 }
 
-defineExpose({ open, close: () => dialog.value?.close() })
+// Chrome can send native undo to the last number field behind an open modal.
+function guardHistory(event: KeyboardEvent) {
+  if (!(event.ctrlKey || event.metaKey) || !['z', 'y'].includes(event.key.toLowerCase())) return
+  const target = event.target as HTMLElement
+  if (!target.isContentEditable && !target.closest('input, textarea')) event.preventDefault()
+}
+
+defineExpose({ open, visible, close: () => dialog.value?.close() })
 </script>
 
 <template>
   <Teleport to="body">
     <dialog ref="dialog" class="workbench-dialog" :class="{ wide }" :aria-labelledby="titleId"
-      @close="closed" @click.self="dialog?.close()">
+      @close="closed" @keydown="guardHistory" @cancel="locked && $event.preventDefault()" @click.self="!locked && dialog?.close()">
       <template v-if="visible">
         <header>
           <h2 :id="titleId">{{ title }}</h2>
-          <button type="button" class="icon-button" aria-label="关闭" autofocus @click="dialog?.close()">
+          <button type="button" class="icon-button" aria-label="关闭" autofocus :disabled="locked" @click="dialog?.close()">
             <WorkbenchIcon name="close" />
           </button>
         </header>

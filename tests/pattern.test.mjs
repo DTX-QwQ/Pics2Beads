@@ -4,7 +4,7 @@ import test from 'node:test'
 import { cellsToCm, cmToCells, fitsMatrix, fullSizeCm, occupiedGridSize, scaledGrid } from '../src/models/dimensions.ts'
 import { countMaterials, createPattern, defaultSettings, getCell, parsePaletteJson, validatePalette } from '../src/models/pattern.ts'
 import { applyPatternEdit, materialDeltaText, planColorReplacement, planStroke } from '../src/models/editing.ts'
-import { anchoredView, cellAt, fitGrid, gridPoint, lassoCells, LassoSelection, traceCells } from '../src/models/gridViewport.ts'
+import { anchoredView, cellAt, fitGrid, gridPoint, lassoCells, LassoSelection, toggleColorRegion, traceCells } from '../src/models/gridViewport.ts'
 
 function fixture(name) {
   return readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8')
@@ -61,6 +61,45 @@ test('放大和平移保持锚点，格线的右边与下边按下一格寻址',
   assert.deepEqual(gridPoint(view, moved), gridPoint(fit, anchor))
   assert.deepEqual(cellAt(gridPoint(view, { x: view.left + view.cell, y: view.top + view.cell }), grid), { x: 1, y: 1 })
   assert.equal(cellAt(gridPoint(view, { x: view.left + 4 * view.cell, y: view.top }), grid), null)
+})
+
+test('指针按四邻域切换整块，可同时高亮多色及分离的同色块，不跨行首尾和斜角', () => {
+  const matrix = [
+    1, 1, 0, 2, 1,
+    1, 0, 1, 2, 2,
+    0, 1, 1, 0, 2,
+  ]
+  const pattern = createPattern({ width: 5, height: 3, palette: redBlue, matrix })
+  const first = toggleColorRegion(pattern, 1, new Set())
+  assert.deepEqual(first, new Set([0, 1, 5]))
+  const both = toggleColorRegion(pattern, 11, first)
+  assert.deepEqual(both, new Set([0, 1, 5, 7, 11, 12]))
+  const multi = toggleColorRegion(pattern, 8, both)
+  assert.deepEqual(multi, new Set([0, 1, 5, 7, 11, 12, 3, 8, 9, 14]))
+  assert.equal(toggleColorRegion(pattern, 2, multi), multi)
+  assert.deepEqual(toggleColorRegion(pattern, 14, multi), both)
+  const remaining = toggleColorRegion(pattern, 5, multi)
+  assert.deepEqual(remaining, new Set([7, 11, 12, 3, 8, 9, 14]))
+  assert.equal(toggleColorRegion(pattern, 0, first).size, 0)
+  assert.deepEqual(pattern.matrix, matrix)
+})
+
+test('普通选中色号后 Ctrl 点其他颜色累加，点已选色块只减去该块', () => {
+  const pattern = createPattern({ width: 4, height: 2, palette: redBlue, matrix: [1, 2, 1, 0, 1, 2, 0, 1] })
+  const added = toggleColorRegion(pattern, 1, 1)
+  assert.deepEqual(added, new Set([0, 1, 2, 4, 5, 7]))
+  assert.deepEqual(toggleColorRegion(pattern, 4, added), new Set([1, 2, 5, 7]))
+  assert.deepEqual(toggleColorRegion(pattern, 4, 1), new Set([2, 7]))
+  assert.deepEqual(toggleColorRegion(pattern, 1, 2), new Set())
+})
+
+test('指针按色号分块，同 HEX 不合并，单列长色块可以从中间选中和取消', () => {
+  const palette = { ...redBlue, colors: [...redBlue.colors, { code: 'R2', hex: '#FF0000' }] }
+  const pattern = createPattern({ width: 1, height: 20001, palette, matrix: [3, ...Array(20000).fill(1)] })
+  const selected = toggleColorRegion(pattern, 10000, new Set())
+  assert.equal(selected.size, 20000)
+  assert.equal(selected.has(0), false)
+  assert.equal(toggleColorRegion(pattern, 1, selected).size, 0)
 })
 
 test('稀疏笔划补全经过的格子，越界、折返和对角过格点均不会多画', () => {
